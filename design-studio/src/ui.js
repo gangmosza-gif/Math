@@ -38,6 +38,11 @@ export function modal({ title, body, wide = false, onClose }) {
   };
   const onKey = (e) => {
     if (e.key === 'Escape') {
+      // Esc closes what is on top: an open popover first, then only the top-most dialog
+      // (every dialog listens on document, and the oldest listener would run first)
+      if (pop) return;
+      const all = document.querySelectorAll('.modal-back');
+      if (all[all.length - 1] !== el) return;
       e.preventDefault();
       e.stopImmediatePropagation();
       close();

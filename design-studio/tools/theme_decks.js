@@ -114,10 +114,12 @@ export async function buildThemeDecks(L, which = ['proposal', 'mindmap', 'retro'
     await text('ข้อเสนอโครงการ', 116, 310, { fontFamily: 'Kanit', fontWeight: 'bold', fontSize: 118, fill: navy, width: 860, lineHeight: 1.05 });
     await text('เมืองอัจฉริยะ', 116, 450, { fontFamily: 'Kanit', fontWeight: 'bold', fontSize: 118, fill: blue, width: 860, lineHeight: 1.05 });
     await text('ระบบจัดการพลังงานและการจราจรสำหรับเทศบาลขนาดกลาง', 120, 610, { fontSize: 32, fill: gray, width: 840 });
-    rect(0, 740, 760, 150, { fill: [blue, 'rgba(30,94,255,0)'] });
+    // presenter ribbon: solid under the words, fading out only after them (white text must stay readable)
+    rect(0, 740, 600, 150, { fill: blue, name: 'แถบผู้นำเสนอ' });
+    rect(599, 740, 200, 150, { fill: [blue, 'rgba(30,94,255,0)'], name: 'แถบผู้นำเสนอ' });
     rect(120, 772, 6, 86, { fill: '#ffffff', rx: 3 });
-    await text('ผู้นำเสนอ', 148, 768, { fontSize: 26, fill: '#dbe6ff', width: 500 });
-    await text('กานต์ธิดา ศรีสุข  ·  ผู้จัดการโครงการ', 148, 808, { fontFamily: 'Kanit', fontWeight: '600', fontSize: 36, fill: '#ffffff', width: 620 });
+    await text('ผู้นำเสนอ  ·  ผู้จัดการโครงการ', 148, 768, { fontSize: 26, fill: '#dbe6ff', width: 440 });
+    await text('กานต์ธิดา ศรีสุข', 148, 808, { fontFamily: 'Kanit', fontWeight: '600', fontSize: 40, fill: '#ffffff', width: 440 });
 
     // A2 objectives
     await newSlide('#f5f8ff');
@@ -380,6 +382,239 @@ export async function buildThemeDecks(L, which = ['proposal', 'mindmap', 'retro'
     await text('Lai Studio Co., Ltd.', 960, 660, { ...en, fontSize: 70, fill: blue, width: 1200, textAlign: 'center', center: true });
     rect(725, 760, 470, 72, { fill: blue, rx: 8 });
     await text('www.laistudio.co.th', 960, 796, { ...en, fontSize: 30, fill: '#ffffff', width: 460, textAlign: 'center', center: true });
+  }
+
+  // ================================================================ E. kids survey (cute chart page, watermark, cartoon kids)
+  // inspired by Slidesgo "Back to School Infographics" (lavender, cartoon student, doodles) and
+  // "Comic Style Infographics" (speech bubble, stars) — own layout, Thai content, app's own graphics
+  if (which.includes('survey')) {
+    const ink = '#3b2a8c', soft = '#6b5fa8', lav = '#efeaff';
+    const chart = async (type, x, y, w, h, data) => {
+      await L.addSmart(type);
+      let o = L.canvas.getActiveObject();
+      o = (await L.rebuildSmart(o, { ...o.smart, width: w, height: h, ...data }, { silent: true })) || L.canvas.getActiveObject();
+      o.set({ scaleX: 1, scaleY: 1 });
+      return at(o, x, y);
+    };
+    await newSlide(lav);
+    await gfx('decor|blob-soft', -220, -200, 700, { color: '#ddd3ff' });
+    await gfx('decor|blob-soft', 1480, -160, 620, { color: '#ffe0ee', flipX: true });
+    await gfx('decor|wave-bottom', 0, 905, 1920, { h: 175, color: '#d8ceff' });
+    rect(120, 72, 290, 54, { fill: '#ffcf4d', rx: 27 });
+    await text('SURVEY 2569', 265, 99, { fontFamily: 'Montserrat', fontWeight: 'bold', fontSize: 26, fill: ink, charSpacing: 80, width: 280, textAlign: 'center', center: true });
+    await text('กิจกรรมยามว่างที่เด็ก ๆ ชอบที่สุด', 116, 146, { fontFamily: 'Mali', fontWeight: 'bold', fontSize: 68, fill: ink, width: 1200 });
+    await text('ผลสำรวจนักเรียน ป.4–6 จำนวน 240 คน · ภาคเรียนที่ 2/2569', 122, 262, { fontSize: 32, fill: soft, width: 1100 });
+    // chart card held by two strips of washi tape
+    rect(120, 340, 1060, 590, { fill: '#ffffff', rx: 36, shadow: SH(40, 16, 0.14, '59,42,140') });
+    await gfx('decor|washi-tape', 150, 312, 190, { color: '#ff9ec7', angle: -7 });
+    await gfx('decor|washi-tape', 960, 312, 190, { color: '#8fd3ff', angle: 6 });
+    await text('จำนวนนักเรียน (คน)', 170, 384, { fontFamily: 'Kanit', fontSize: 30, fill: ink, width: 600 });
+    const bars = await chart('bar', 160, 440, 980, 460, { title: '', labels: ['อ่านการ์ตูน', 'เล่นกีฬา', 'เล่นเกม', 'วาดรูป', 'เล่นดนตรี'], values: [62, 54, 48, 41, 35], colors: ['#7c5cff', '#ff8fb8', '#4cc3ff', '#ffc94d', '#5fd6a0'], color: soft, fontFamily: 'Mali', showValues: true });
+    // a sticker on each bar (bars of this chart sit at these spots inside its 980-wide box)
+    const tops = [62, 54, 48, 41, 35].map((v) => 855 - v * 5.06); // the chart's plot: 0 at y 855, 80 at y 450
+    for (const [k, id] of ['school|open-book', 'sports|soccer-ball', 'sports|video-game', 'sports|artist-palette', 'sports|musical-notes'].entries()) {
+      await gfx(id, 160 + 161 + k * 182 - 36, tops[k] + 18, 72);
+    }
+    // cartoon kids with a speech bubble pointing at the winner
+    await gfx('decor|speech-round', 1250, 300, 560, { color: '#ffffff' });
+    await text('อ่านการ์ตูน\nมาเป็นอันดับ 1 เลย!', 1530, 440, { fontFamily: 'Mali', fontWeight: 'bold', fontSize: 44, fill: ink, width: 460, textAlign: 'center', center: true, lineHeight: 1.2 });
+    await gfx('people|woman-raising-hand', 1290, 590, 330);
+    await gfx('people|man-tipping-hand', 1600, 650, 280, { flipX: true });
+    await gfx('school|books', 1215, 790, 140);
+    await gfx('3d|sparkles', 1780, 250, 100);
+    await gfx('decor|sparkles', 1170, 230, 90, { color: '#ffb800' });
+    await gfx('decor|curvy-arrow', 1185, 560, 130, { color: '#7c5cff', flipX: true });
+    await text('ข้อมูลตัวอย่าง · ดับเบิลคลิกกราฟเพื่อแก้ตัวเลข', 124, 985, { fontSize: 24, fill: '#4b3aa8', width: 900 });
+    // watermark: a big faint word over the whole page, on top like a real watermark (select it to edit or delete)
+    const wm = await text('LAI SCHOOL', 960, 560, { fontFamily: 'Montserrat', fontWeight: 'bold', fontSize: 240, fill: '#5b3fd1', opacity: 0.07, charSpacing: 120, width: 1900, textAlign: 'center', center: true });
+    wm.set('name', 'ลายน้ำ'); wm.rotate(-12); wm.setCoords();
+  }
+
+  // ================================================================ F. chalkboard classroom (plain page: rules list, chalk doodles)
+  // inspired by Slidesgo "Doodle Chalkboard Style Lesson" (green board, white line doodles, dashed swirls)
+  if (which.includes('chalk')) {
+    const chalk = '#fffbea', dim = '#cfe8dc';
+    const watermark = async (t, color, op) => {
+      const wm = await text(t, 960, 560, { fontFamily: 'Sriracha', fontSize: 150, fill: color, opacity: op, width: 1900, textAlign: 'center', center: true });
+      wm.set('name', 'ลายน้ำ'); wm.rotate(-10); wm.setCoords();
+    };
+    await newSlide('#2e5a4c');
+    await gfx('decor|dot-grid', 0, 0, 1920, { h: 1080, color: '#ffffff', opacity: 0.05 });
+    rect(14, 14, 1892, 1052, { fill: 'transparent', stroke: '#a8743f', sw: 28, rx: 6, name: 'กรอบไม้' });
+    rect(64, 64, 1792, 952, { fill: 'transparent', stroke: '#ffffff', sw: 3, opacity: 0.4, rx: 10, name: 'เส้นชอล์ก' });
+    // chalk doodles (line icons drawn in white)
+    await gfx('tabler-1|pencil', 130, 110, 90, { color: chalk, opacity: 0.7, angle: -20 });
+    await gfx('tabler-1|math', 1700, 110, 90, { color: chalk, opacity: 0.6 });
+    await gfx('tabler-1|ruler', 1110, 905, 80, { color: chalk, opacity: 0.5, angle: 15 });
+    await gfx('tabler-1|atom', 120, 900, 80, { color: chalk, opacity: 0.5 });
+    await gfx('decor|sparkles', 1420, 95, 90, { color: '#ffd166' });
+    await text('กติกาห้องเรียนของเรา', 960, 170, { fontFamily: 'Sriracha', fontSize: 96, fill: chalk, width: 1300, textAlign: 'center', center: true });
+    await gfx('decor|wavy-line', 700, 240, 520, { color: '#ffd166' });
+    await text('ชั้น ป.2/1 · ปีการศึกษา 2569', 960, 300, { fontFamily: 'Sriracha', fontSize: 34, fill: dim, width: 900, textAlign: 'center', center: true });
+    const rules = [
+      ['#ffd166', 'มาเรียนตรงเวลา', 'เข้าแถวก่อน 8 โมงทุกวัน', 'tabler-0|clock'],
+      ['#ff9fb2', 'ยกมือก่อนพูด', 'ฟังเพื่อนพูดให้จบก่อนนะ', 'tabler-1|bulb'],
+      ['#8fd3ff', 'รักษาความสะอาด', 'เก็บของเข้าที่ทุกครั้ง', 'tabler-1|backpack'],
+      ['#a7e8bd', 'ช่วยเหลือเพื่อน', 'เพื่อนลำบาก เราช่วยกัน', 'tabler-0|users'],
+    ];
+    for (const [k, [c, t, d, ic]] of rules.entries()) {
+      const x = 130 + (k % 2) * 640, y = 370 + Math.floor(k / 2) * 280;
+      rect(x, y, 600, 230, { fill: 'rgba(255,255,255,0.04)', stroke: c, sw: 4, dash: [16, 12], rx: 26, name: 'กรอบชอล์ก' });
+      circle(x + 90, y + 115, 56, { fill: 'transparent', stroke: c, sw: 5 });
+      await text(String(k + 1), x + 90, y + 112, { fontFamily: 'Sriracha', fontSize: 66, fill: c, width: 100, textAlign: 'center', center: true });
+      await text(t, x + 175, y + 50, { fontFamily: 'Sriracha', fontSize: 46, fill: chalk, width: 400 });
+      await text(d, x + 177, y + 130, { fontFamily: 'Itim', fontSize: 30, fill: dim, width: 330 });
+      await gfx(ic, x + 515, y + 140, 58, { color: c, opacity: 0.9 });
+    }
+    // the teacher and her owl, with a chalk arrow to the rules
+    await gfx('people|woman-teacher', 1430, 430, 400);
+    await gfx('animals|owl', 1700, 330, 130);
+    await gfx('decor|loop-arrow', 1360, 360, 150, { color: chalk, opacity: 0.8, flipX: true });
+    await text('ทำได้ทุกข้อ รับดาวเลย!', 1630, 880, { fontFamily: 'Sriracha', fontSize: 40, fill: '#ffd166', width: 440, textAlign: 'center', center: true });
+    await gfx('party|glowing-star', 1820, 840, 70);
+    await watermark('โรงเรียนลายสตูดิโอ', '#ffffff', 0.05);
+  }
+
+  // ================================================================ G. comic pop (chart page: donut, burst callout, hard shadows)
+  // inspired by Slidesgo "Comic Style Infographics" (bold panels, speech cloud, burst, stars, halftone)
+  if (which.includes('comic')) {
+    const ink = '#1d1d3b';
+    const hard = (o, d = 12) => { o.set('shadow', { color: ink, blur: 0, offsetX: d, offsetY: d }); return o; };
+    const chart = async (type, x, y, w, h, data) => {
+      await L.addSmart(type);
+      let o = L.canvas.getActiveObject();
+      o = (await L.rebuildSmart(o, { ...o.smart, width: w, height: h, ...data }, { silent: true })) || L.canvas.getActiveObject();
+      o.set({ scaleX: 1, scaleY: 1 });
+      return at(o, x, y);
+    };
+    await newSlide('#ffd23f');
+    rect(-420, -300, 1500, 1800, { fill: '#5ec8f2', angle: 14, name: 'แถบเฉียง' });
+    await gfx('decor|halftone-diagonal', 0, 0, 1000, { color: '#ffffff', opacity: 0.3 });
+    await gfx('decor|halftone-corner', 1520, 680, 400, { color: '#f59e0b', opacity: 0.5, flipX: true });
+    hard(await gfx('decor|cloud-puffy', 100, 40, 1000, { h: 290, color: '#ffffff' }), 10);
+    await text('เด็ก ๆ มาโรงเรียนกันยังไง?', 600, 200, { fontFamily: 'Pattaya', fontSize: 78, fill: ink, width: 900, textAlign: 'center', center: true });
+    // the chart in a comic panel
+    hard(rect(110, 380, 980, 565, { fill: '#ffffff', stroke: ink, sw: 8, rx: 18, name: 'ช่องการ์ตูน' }), 14);
+    await chart('donut', 150, 405, 900, 510, { title: '', labels: ['เดินมา', 'ปั่นจักรยาน', 'ผู้ปกครองมาส่ง', 'รถรับส่ง'], values: [28, 17, 40, 15], colors: ['#ff5d73', '#5ec8f2', '#ffb703', '#7bd389'], color: ink, fontFamily: 'Mali', showValues: true });
+    // burst callout for the biggest slice
+    hard(await gfx('decor|starburst', 1160, 230, 600, { color: '#ff5d73' }), 10);
+    await text('40%', 1460, 500, { fontFamily: 'Pattaya', fontSize: 140, fill: '#ffffff', stroke: ink, strokeWidth: 10, paintFirst: 'stroke', width: 420, textAlign: 'center', center: true });
+    await text('ผู้ปกครองมาส่ง', 1460, 610, { fontFamily: 'Mali', fontWeight: 'bold', fontSize: 40, fill: ink, width: 420, textAlign: 'center', center: true });
+    await gfx('people|man-gesturing-ok', 1600, 690, 290);
+    await gfx('travel|bicycle', 1170, 850, 150);
+    await gfx('travel|bus', 1360, 870, 150);
+    await gfx('party|star', 1790, 120, 90);
+    await gfx('party|glowing-star', 1110, 90, 70);
+    await text('ข้อมูลตัวอย่าง · ดับเบิลคลิกกราฟเพื่อแก้ตัวเลข', 120, 1005, { fontFamily: 'Mali', fontSize: 24, fill: ink, width: 900 });
+    const wm = await text('LAI SCHOOL', 960, 560, { fontFamily: 'Montserrat', fontWeight: 'bold', fontSize: 240, fill: ink, opacity: 0.06, charSpacing: 120, width: 1900, textAlign: 'center', center: true });
+    wm.set('name', 'ลายน้ำ'); wm.rotate(-12); wm.setCoords();
+  }
+
+  // ================================================================ H. bank, dark professional (chart page: KPI cards + loan chart)
+  // inspired by Canva "Green and White Professional Corporate Banking Performance Report" (dark green,
+  // lime accents, KPI tiles, geometric star mark) — own layout and Thai content, fictional bank "LAI BANK"
+  const bankChart = async (type, x, y, w, h, data) => {
+    await L.addSmart(type);
+    let o = L.canvas.getActiveObject();
+    o = (await L.rebuildSmart(o, { ...o.smart, width: w, height: h, ...data }, { silent: true })) || L.canvas.getActiveObject();
+    o.set({ scaleX: 1, scaleY: 1 });
+    return at(o, x, y);
+  };
+  /** the geometric "star" mark: four bars crossing at (cx, cy) */
+  const starMark = (cx, cy, len, thick, a, b) => {
+    for (const ang of [0, 45, 90, 135]) {
+      const r = rect(cx - thick / 2, cy - len / 2, thick, len, { fill: [a, b], dir: 'v', name: 'สัญลักษณ์ดาว' });
+      r.rotate(ang); r.setPositionByOrigin({ x: cx, y: cy }, 'center', 'center'); r.setCoords();
+    }
+  };
+  if (which.includes('bankpro')) {
+    const bg = '#0d2620', lime = '#a3e635', mint = '#c9ddd3', card = '#1b4636';
+    await newSlide(bg);
+    await gfx('decor|grid-paper', 0, 0, 1920, { h: 1080, color: '#ffffff', opacity: 0.035 });
+    await gfx('decor|halftone-corner', 1560, 720, 360, { color: lime, opacity: 0.22, flipX: true });
+    await gfx('tabler-0|building-bank', 120, 70, 64, { color: lime });
+    await text('LAI BANK', 200, 82, { fontFamily: 'Montserrat', fontWeight: 'bold', fontSize: 34, fill: '#ffffff', charSpacing: 200, width: 400 });
+    await text('ผลประกอบการไตรมาส 3/2569', 116, 170, { fontFamily: 'Kanit', fontWeight: 'bold', fontSize: 74, fill: lime, width: 1100 });
+    await text('สรุปตัวเลขสำคัญ และการเติบโตของสินเชื่อ', 120, 275, { fontSize: 32, fill: mint, width: 1000 });
+    const kpis = [['฿8.7B', 'รายได้รวม', '+9.4%'], ['฿2.1B', 'กำไรสุทธิ', '+12.1%'], ['฿4.9B', 'สินเชื่อใหม่', '+18.0%'], ['2.8%', 'หนี้เสีย (NPL)', '−0.3 pt']];
+    for (const [k, [n, l, d]] of kpis.entries()) {
+      const x = 120 + (k % 2) * 370, y = 370 + Math.floor(k / 2) * 300;
+      rect(x, y, 340, 270, { fill: card, rx: 22, stroke: '#2c6a51', sw: 2 });
+      starMark(x + 44, y + 44, 34, 8, lime, lime);
+      await text(n, x + 30, y + 92, { fontFamily: 'Montserrat', fontWeight: 'bold', fontSize: 66, fill: lime, width: 300 });
+      await text(l, x + 32, y + 185, { fontFamily: 'Kanit', fontSize: 30, fill: '#ffffff', width: 290 });
+      rect(x + 222, y + 30, 92, 36, { fill: 'rgba(163,230,53,0.16)', rx: 18 });
+      await text(d, x + 268, y + 48, { fontFamily: 'Montserrat', fontWeight: 'bold', fontSize: 20, fill: lime, width: 92, textAlign: 'center', center: true });
+    }
+    // loan chart card
+    rect(880, 370, 920, 570, { fill: '#123329', rx: 26, stroke: '#2c6a51', sw: 2 });
+    await text('สินเชื่อคงค้าง (พันล้านบาท)', 930, 405, { fontFamily: 'Kanit', fontSize: 32, fill: '#ffffff', width: 700 });
+    await text('เติบโตต่อเนื่อง 5 ไตรมาส', 932, 455, { fontSize: 24, fill: mint, width: 700 });
+    await bankChart('bar', 910, 505, 860, 410, { title: '', labels: ['Q3/68', 'Q4/68', 'Q1/69', 'Q2/69', 'Q3/69'], values: [41.2, 43.5, 45.1, 47.8, 52.6], colors: ['#3d7a5c', '#3d7a5c', '#3d7a5c', '#3d7a5c', lime], color: mint, fontFamily: 'Montserrat', showValues: true });
+    // a friendly touch: the relationship manager pointing at the result
+    await gfx('decor|speech-round', 1470, 110, 330, { color: '#ffffff' });
+    await text('สินเชื่อโต\n+10% QoQ', 1635, 190, { fontFamily: 'Kanit', fontWeight: 'bold', fontSize: 36, fill: bg, width: 280, textAlign: 'center', center: true, lineHeight: 1.1 });
+    await gfx('people|woman-office-worker', 1240, 120, 230);
+    await text('ข้อมูลตัวอย่าง · ดับเบิลคลิกกราฟเพื่อแก้ตัวเลข', 120, 1000, { fontSize: 22, fill: '#7fa394', width: 900 });
+    const wm = await text('LAI BANK', 960, 560, { fontFamily: 'Montserrat', fontWeight: 'bold', fontSize: 260, fill: '#ffffff', opacity: 0.035, charSpacing: 150, width: 1900, textAlign: 'center', center: true });
+    wm.set('name', 'ลายน้ำ'); wm.rotate(-12); wm.setCoords();
+  }
+
+  // ================================================================ I. bank, flat illustration (plain page: 4 steps)
+  // inspired by Canva "Green and White Flat Illustration Banking Investment Group Project" (pale green column,
+  // flat bank building, quarter circles) and "Green Illustrated Economy and Finance" (piggy bank, money bags, sparkles)
+  if (which.includes('bankflat')) {
+    const deep = '#14532d', green = '#22a55a', pale = '#e6f6e1', gray = '#4b5563';
+    await newSlide('#ffffff');
+    rect(0, 0, 700, 1080, { fill: pale, name: 'แถบสีพื้น' });
+    await gfx('decor|circle-quarter', 0, 0, 220, { color: '#5cc27a' });
+    await gfx('decor|circle-quarter', 1700, 860, 220, { color: '#5cc27a', flipX: true, flipY: true });
+    await gfx('decor|dot-grid', 1500, 60, 340, { h: 200, color: '#b7e4c0' });
+    // illustration: the bank, money props and the officer welcoming customers
+    circle(350, 470, 235, { fill: '#c6ebcd' });
+    // flat bank building drawn with shapes, in the page's greens
+    const tri = (x, y, w, h, fill) => { const t = L.addShape(4); t.set({ width: w, height: h, scaleX: 1, scaleY: 1, fill, name: 'หลังคา' }); return at(t, x, y); };
+    rect(345, 150, 6, 90, { fill: deep, name: 'เสาธง' });
+    rect(351, 150, 74, 44, { fill: green, rx: 4, name: 'ธง' });
+    tri(110, 230, 480, 160, '#5cc27a');
+    tri(215, 285, 270, 90, '#e6f6e1');
+    circle(350, 338, 30, { fill: '#ffd166' });
+    await text('฿', 350, 336, { fontFamily: 'Kanit', fontWeight: 'bold', fontSize: 40, fill: deep, width: 60, textAlign: 'center', center: true });
+    rect(130, 388, 440, 38, { fill: '#2f9e5b', rx: 4, name: 'คาน' });
+    rect(165, 426, 370, 214, { fill: '#3fae68', name: 'ผนัง' });
+    for (let k = 0; k < 5; k++) rect(180 + k * 78, 426, 44, 214, { fill: '#ffffff', name: 'เสา' });
+    rect(150, 640, 400, 30, { fill: '#5cc27a', rx: 4, name: 'บันได' });
+    rect(120, 670, 460, 40, { fill: '#2f9e5b', rx: 6, name: 'ฐาน' });
+    await gfx('school|money-bag', 70, 700, 160);
+    await gfx('school|coin', 530, 250, 110);
+    await gfx('school|credit-card', 540, 945, 105);
+    await gfx('decor|sparkles', 110, 190, 100, { color: green });
+    await gfx('people|man-office-worker', 220, 765, 250);
+    await gfx('decor|speech-round', 440, 735, 240, { color: '#ffffff' });
+    await text('ยินดี\nให้บริการครับ', 560, 795, { fontFamily: 'Kanit', fontWeight: '600', fontSize: 28, fill: deep, width: 200, textAlign: 'center', center: true, lineHeight: 1.1 });
+    // content
+    rect(800, 90, 330, 52, { fill: pale, rx: 26 });
+    await text('LAI BANK · สินเชื่อธุรกิจ', 965, 116, { fontFamily: 'Kanit', fontSize: 24, fill: deep, width: 320, textAlign: 'center', center: true });
+    await text('ขอสินเชื่อ SME', 796, 160, { fontFamily: 'Kanit', fontWeight: 'bold', fontSize: 84, fill: deep, width: 1000 });
+    await text('ง่าย ๆ ใน 4 ขั้นตอน', 800, 265, { fontFamily: 'Kanit', fontWeight: '600', fontSize: 52, fill: green, width: 1000 });
+    const steps = [
+      ['ลงทะเบียนผ่านแอป', 'กรอกข้อมูลกิจการ ใช้เวลาไม่เกิน 5 นาที', 'tabler-0|phone'],
+      ['แนบเอกสาร', 'บัตรประชาชน ทะเบียนการค้า และรายการเดินบัญชี 6 เดือน', 'tabler-1|file-chart'],
+      ['รอผลพิจารณา', 'แจ้งผลทาง SMS และอีเมล ภายใน 3 วันทำการ', 'tabler-0|clock-check'],
+      ['รับเงินเข้าบัญชี', 'วงเงินสูงสุด 5 ล้านบาท ดอกเบี้ยเริ่มต้น 3.99% ต่อปี*', 'tabler-2|cash-banknote'],
+    ];
+    rect(858, 420, 4, 480, { fill: 'transparent', stroke: '#9fd8ae', sw: 4, dash: [12, 10], name: 'เส้นเชื่อม' });
+    for (const [k, [t, d, ic]] of steps.entries()) {
+      const y = 400 + k * 155;
+      circle(860, y + 40, 40, { fill: k === 3 ? green : '#ffffff', stroke: green, sw: 5 });
+      await text(String(k + 1), 860, y + 38, { fontFamily: 'Montserrat', fontWeight: 'bold', fontSize: 36, fill: k === 3 ? '#ffffff' : green, width: 70, textAlign: 'center', center: true });
+      await text(t, 935, y, { fontFamily: 'Kanit', fontWeight: '600', fontSize: 40, fill: deep, width: 700 });
+      await text(d, 937, y + 58, { fontSize: 27, fill: gray, width: 760 });
+      await gfx(ic, 1610, y + 8, 64, { color: green, opacity: 0.85 });
+    }
+    await text('*เงื่อนไขเป็นไปตามที่ธนาคารกำหนด · ข้อมูลตัวอย่าง', 800, 1010, { fontSize: 22, fill: '#6b7280', width: 900 });
+    const wm = await text('LAI BANK', 1250, 600, { fontFamily: 'Montserrat', fontWeight: 'bold', fontSize: 230, fill: deep, opacity: 0.04, charSpacing: 150, width: 1500, textAlign: 'center', center: true });
+    wm.set('name', 'ลายน้ำ'); wm.rotate(-12); wm.setCoords();
   }
 
   L.commit();

@@ -100,16 +100,16 @@ const SAMPLES = [
   { key: 'a4', preset: 6, title: 'เอกสาร A4: ใบงาน + ประกาศ + เกียรติบัตร', build: ['tpl:2', 'tpl:6', 'tpl:3'] },
   { key: 'charts', preset: 5, title: 'กราฟหลายชุดข้อมูล 16:9 (แท่งกลุ่ม แท่งซ้อน แท่งซ้อน 100% แนวนอน เส้น เส้นโค้ง พื้นที่ซ้อน เรดาร์)', build: 'charts' },
   { key: 'pro', preset: 5, title: 'พรีเซนต์มืออาชีพ 16:9: การเงินผู้บริหาร + เปิดตัวผลิตภัณฑ์ + ผลแคมเปญการตลาด', build: ['tpl:pro-finance', 'tpl:pro-product', 'tpl:pro-marketing'] },
-  { key: 'themes', preset: 5, title: 'ชุดเทมเพลตใหม่ 16:9: ข้อเสนอโครงการ + Mind Map + การ์ตูนย้อนยุค + แนะนำบริษัท', build: ['tpl:proposal-timeline', 'tpl:mindmap-steps', 'tpl:retro-agenda', 'tpl:company-about'] },
+  { key: 'themes', preset: 5, title: 'ชุดเทมเพลตใหม่ 16:9: ข้อเสนอโครงการ + Mind Map + การ์ตูนย้อนยุค + แนะนำบริษัท', build: ['tpl:proposal#2', 'tpl:mindmap#0', 'tpl:retro#1', 'tpl:company#1'] },
   { key: 'slides', preset: 5, title: 'สไลด์ 16:9: หน้าแรก + เชิญร่วมงาน + โปรโมชัน + เมนู', build: ['tpl:7', 'tpl:5', 'tpl:0', 'tpl:9'] },
 ];
 
 (async () => {
   group('0. เตรียมระบบทดสอบ');
-  const server = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort'], { cwd: ROOT, stdio: 'ignore' });
+  const server = spawn(process.execPath, [path.join(ROOT, 'node_modules/vite/bin/vite.js'), 'preview', '--port', String(PORT), '--strictPort'], { cwd: ROOT, stdio: 'ignore' });
   for (let i = 0; i < 50; i++) { try { await fetch(URL); break; } catch { await new Promise((r) => setTimeout(r, 200)); } }
   const proxy = process.env.HTTPS_PROXY || process.env.https_proxy;
-  const browser = await chromium.launch({ env: { ...process.env, LANG: 'C.UTF-8', LC_ALL: 'C.UTF-8' }, ...(proxy ? { proxy: { server: proxy, bypass: 'localhost,127.0.0.1' } } : {}) });
+  const browser = await chromium.launch({ ...(process.env.PW_CHANNEL ? { channel: process.env.PW_CHANNEL } : {}), env: { ...process.env, LANG: 'C.UTF-8', LC_ALL: 'C.UTF-8' }, ...(proxy ? { proxy: { server: proxy, bypass: 'localhost,127.0.0.1' } } : {}) });
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, ignoreHTTPSErrors: true, acceptDownloads: true });
   const page = await ctx.newPage();
   page.setDefaultTimeout(30000);
@@ -206,14 +206,10 @@ const SAMPLES = [
     } else {
       for (let i = 0; i < S.build.length; i++) {
         if (i > 0) { await page.click('[data-act="page-add"]'); await page.waitForTimeout(300); }
-        // 'tpl:<number>' or 'tpl:<id of a pro template>' (found by its name in the templates panel)
-        let k = S.build[i].split(':')[1];
-        if (!/^\d+$/.test(k)) {
-          const name = PRO.find((t) => t.id === k).name;
-          if (!(await page.$('[data-tpl-cats]'))) await page.click('.rail-btn[data-panel="templates"]');
-          k = (await page.getAttribute(`.tpl[title^="${name} ·"]`, 'data-act')).split(':')[1];
-        }
-        await ev(async (k) => { await __lai.applyTemplate(k); }, +k);
+        // 'tpl:<number>', 'tpl:<id of a pro template>' or 'tpl:<id>#<page>' (one page of a multi-page template)
+        const [k, pg] = S.build[i].split(':')[1].split('#');
+        if (!/^\d+$/.test(k) && !PRO.some((t) => t.id === k)) throw new Error('no template ' + k);
+        await ev(async ([k, pg]) => { await __lai.applyTemplate(/^\d+$/.test(k) ? +k : k, pg === undefined ? undefined : +pg); }, [k, pg]);
         await page.waitForTimeout(400);
       }
     }

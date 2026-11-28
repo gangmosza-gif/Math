@@ -9,9 +9,11 @@ import {
   buildTable, buildChart, buildQR, buildEquation, latexToSVG, placeholderImage,
   defaultTable, defaultChart, defaultQR, defaultEquation, FRAMES, GRIDS, CHART_COLORS, CHART_TYPES, MULTI_TYPES, seriesOf, rowsToData, parseDelimited,
 } from './smart.js';
-import { pageToDataURL, pageLinks, safeURL, pageThumb } from './export.js';
+import { pageToDataURL, pageLinks, safeURL, pageThumb, printDesign } from './export.js';
+import { checkDesign } from './preflight.js';
+import { pageDims } from './pagesize.js';
 import { fileToDataURL } from './imageutil.js';
-import { saveUpload, uid, saveVersion, listVersions, deleteVersion } from './storage.js';
+import { saveUpload, uid, saveVersion, listVersions, deleteVersion, versionPageCount, loadVersionPages } from './storage.js';
 
 const isText = (o) => o && (o.type === 'textbox' || o.type === 'itext' || o.type === 'text');
 const isImage = (o) => o && o.type === 'image';
@@ -387,6 +389,7 @@ export const features = {
   },
 
   async addGrid(i) {
+    if (this.blockLocked()) return;
     const [, cells] = GRIDS[i];
     const gap = this.U * 0.015;
     const url = placeholderImage();
@@ -622,7 +625,8 @@ export const features = {
     const n = order.length;
     let pos = order.findIndex((x) => x >= start);
     if (pos < 0) pos = 0;
-    const mult = Math.min(3, (Math.max(window.screen.width, window.innerWidth) * (window.devicePixelRatio || 1)) / this.W);
+    const pageW = (k) => pageDims(this.design, this.design.pages[k]).width; // pages can differ in size
+    const multOf = (k) => Math.min(3, (Math.max(window.screen.width, window.innerWidth) * (window.devicePixelRatio || 1)) / pageW(k));
     const cache = new Map();
     let i = order[pos];
     const img = ov.querySelector('[data-img]');
@@ -636,10 +640,10 @@ export const features = {
       nxImg.hidden = nxi === undefined;
       nxImg.closest('.pn-next').hidden = nxi === undefined; // last slide: no "next slide" box at all
       if (nxi !== undefined) {
-        if (!cache.has(nxi)) cache.set(nxi, pageToDataURL(this.design, this.design.pages[nxi], { format: 'jpeg', multiplier: mult, quality: 0.92 }));
+        if (!cache.has(nxi)) cache.set(nxi, pageToDataURL(this.design, this.design.pages[nxi], { format: 'jpeg', multiplier: multOf(nxi), quality: 0.92 }));
         cache.get(nxi).then((u) => { if (order[pos + 1] === nxi) nxImg.src = u; });
       }
-      if (!cache.has(i)) cache.set(i, pageToDataURL(this.design, this.design.pages[i], { format: 'jpeg', multiplier: mult, quality: 0.92 }));
+      if (!cache.has(i)) cache.set(i, pageToDataURL(this.design, this.design.pages[i], { format: 'jpeg', multiplier: multOf(i), quality: 0.92 }));
       const want = i;
       const url = await cache.get(i);
       if (want !== i) return;
@@ -651,7 +655,7 @@ export const features = {
       if (want !== i) return;
       const stage = ov.querySelector('.present-stage');
       const place = () => {
-        const r = img.getBoundingClientRect(), sr = stage.getBoundingClientRect(), f = r.width / this.W;
+        const r = img.getBoundingClientRect(), sr = stage.getBoundingClientRect(), f = r.width / pageW(want);
         stage.querySelectorAll('.present-link').forEach((x, n) => {
           const l = links[n];
           Object.assign(x.style, { left: r.left - sr.left + l.left * f + 'px', top: r.top - sr.top + l.top * f + 'px', width: l.width * f + 'px', height: l.height * f + 'px' });
@@ -660,7 +664,7 @@ export const features = {
       links.forEach((l) => { const aEl = document.createElement('a'); aEl.className = 'present-link'; aEl.href = l.url; aEl.target = '_blank'; aEl.rel = 'noopener'; aEl.title = l.url; aEl.addEventListener('click', (e) => e.stopPropagation()); stage.appendChild(aEl); });
       if (img.complete) place(); else img.onload = place;
       const nx = order[pos + 1];
-      if (nx !== undefined && !cache.has(nx)) cache.set(nx, pageToDataURL(this.design, this.design.pages[nx], { format: 'jpeg', multiplier: mult, quality: 0.92 }));
+      if (nx !== undefined && !cache.has(nx)) cache.set(nx, pageToDataURL(this.design, this.design.pages[nx], { format: 'jpeg', multiplier: multOf(nx), quality: 0.92 }));
     };
     const go = (d) => { const q = Math.max(0, Math.min(n - 1, pos + d)); if (q !== pos) { pos = q; i = order[pos]; show(); } };
     const t0 = Date.now();
@@ -761,7 +765,7 @@ export const features = {
     });
     this.canvas.requestRenderAll();
     this.commit();
-    this.design.pages.forEach((pg, i) => { if (i !== this.cur) pageThumb(this.design, pg, 200).then((u) => { this.thumbs.set(pg.id, u); this.renderPages(); }).catch(() => {}); });
+    this.thumbAllPages(true);
     toast(n ? `เปลี่ยนฟอนต์แบรนด์แล้ว ${n} ข้อความ` : 'ข้อความทั้งหมดใช้ฟอนต์แบรนด์อยู่แล้ว');
     return n;
   },
@@ -850,6 +854,134 @@ features.visiblePageIndexes = function () {
   return this.design.pages.map((p, i) => (p.hidden ? -1 : i)).filter((i) => i >= 0);
 };
 
+// ---------------------------------------------------------------- check before download / print
+const preflightList = (issues) => `<ul class="pf-list">${issues.map((x, k) => `<li><button type="button" data-pf="${k}"><b>หน้า ${x.page + 1}</b> ${esc(x.text)}</button></li>`).join('')}</ul>`;
+
+/** Check the whole design and show the result in `box`; a click on an item closes the dialog and selects the object. */
+features.runPreflight = async function (box, { close = null } = {}) {
+  if (!box) return [];
+  this.flushText();
+  this.design.pages[this.cur].json = this.serialize();
+  box.innerHTML = '<span class="pf-wait">กำลังตรวจงาน…</span>';
+  let issues;
+  try { issues = await checkDesign(this.design); } catch (e) { console.error(e); box.innerHTML = ''; return []; }
+  if (!box.isConnected) return issues;
+  box.dataset.count = issues.length;
+  box.innerHTML = issues.length
+    ? `<details ${issues.length <= 4 ? 'open' : ''}><summary>⚠️ พบ ${issues.length} คำเตือน — คลิกรายการเพื่อไปแก้ (ดาวน์โหลดต่อได้)</summary>${preflightList(issues)}</details>`
+    : '<span class="pf-ok">✓ ตรวจงานแล้ว ไม่พบปัญหา</span>';
+  box.onclick = (e) => {
+    const k = e.target.closest('[data-pf]')?.dataset.pf;
+    if (k == null) return;
+    close?.();
+    this.gotoIssue(issues[+k]);
+  };
+  return issues;
+};
+
+features.gotoIssue = async function (x) {
+  if (!x) return;
+  await this.gotoPage(x.page);
+  const o = this.canvas.getObjects()[x.path];
+  if (o && o.selectable !== false) {
+    this.canvas.setActiveObject(o);
+    this.canvas.requestRenderAll();
+    this.renderCtx();
+  }
+  toast(x.text);
+};
+
+features.openPreflight = function () {
+  const m = modal({ title: 'ตรวจงานก่อนส่งออก', body: '<div class="preflight" data-preflight></div><div class="modal-actions"><button class="btn primary" data-no>ปิด</button></div>' });
+  m.el.querySelector('[data-no]').onclick = () => m.close();
+  return this.runPreflight(m.el.querySelector('[data-preflight]'), { close: () => m.close() });
+};
+
+/** Print, but first say what is wrong (the user can still print). */
+features.printChecked = async function () {
+  toast('กำลังตรวจงานก่อนพิมพ์…');
+  this.flushText();
+  this.design.pages[this.cur].json = this.serialize();
+  const issues = await checkDesign(this.design).catch((e) => { console.error(e); return []; });
+  const go = () => { toast('กำลังเตรียมพิมพ์…'); return printDesign(this.design); };
+  if (!issues.length) return go();
+  const m = modal({
+    title: `พบ ${issues.length} คำเตือนก่อนพิมพ์`,
+    body: `<div class="preflight" data-preflight>${preflightList(issues)}</div>
+      <div class="modal-actions"><button class="btn" data-fix>กลับไปแก้</button><button class="btn primary" data-print-anyway>พิมพ์ต่อ</button></div>`,
+  });
+  m.el.querySelector('[data-fix]').onclick = () => { m.close(); this.gotoIssue(issues[0]); };
+  m.el.querySelector('[data-print-anyway]').onclick = () => { m.close(); go(); };
+  m.el.querySelector('[data-preflight]').onclick = (e) => {
+    const k = e.target.closest('[data-pf]')?.dataset.pf;
+    if (k != null) { m.close(); this.gotoIssue(issues[+k]); }
+  };
+};
+
+features.pageLocked = function () {
+  return !!this.design.pages[this.cur]?.locked;
+};
+
+/** On a locked page: tell the user and return true (callers stop). */
+features.blockLocked = function () {
+  if (!this.pageLocked()) return false;
+  toast('หน้านี้ล็อกอยู่ — ปลดล็อกหน้าก่อนแก้ไข (คลิกขวาที่หน้า หรือ Alt+Shift+L)', 'error');
+  return true;
+};
+
+/** Locked page: nothing on it can be picked, moved, typed into or deleted. Objects keep their own `locked`. */
+features.applyPageLock = function () {
+  const l = this.pageLocked();
+  this.canvas.selection = !l;
+  this.canvas.getObjects().forEach((o) => { o.selectable = !l; o.evented = !l; });
+  if (l) this.canvas.discardActiveObject();
+};
+
+features.togglePageLock = function () {
+  this.flushText();
+  const p = this.design.pages[this.cur];
+  if (!p.locked) p.json = this.serialize();
+  p.locked = !p.locked;
+  if (!p.locked) delete p.locked;
+  this.applyPageLock();
+  this.canvas.requestRenderAll();
+  this.pushHistory();
+  this.scheduleSave();
+  this.renderPages();
+  this.renderCtx();
+  toast(p.locked ? 'ล็อกหน้านี้แล้ว 🔒' : 'ปลดล็อกหน้านี้แล้ว');
+};
+
+/** Page style = the page background (colour, gradient or picture). */
+features.copyPageStyle = function () {
+  const j = JSON.parse(this.serialize());
+  this._pageStyle = { background: j.background ?? null, backgroundImage: j.backgroundImage ?? null };
+  toast('คัดลอกสไตล์หน้าแล้ว — คลิกขวาที่หน้าอื่นแล้วเลือก "วางสไตล์หน้า"');
+};
+
+features.pastePageStyle = async function (all = false) {
+  const st = this._pageStyle;
+  if (!st) return;
+  if (!all && this.blockLocked()) return;
+  this.flushText();
+  this.design.pages[this.cur].json = this.serialize();
+  let n = 0, skipped = 0;
+  this.design.pages.forEach((p, i) => {
+    if (!all && i !== this.cur) return;
+    if (p.locked) { skipped++; return; }
+    const j = JSON.parse(p.json);
+    if (st.background == null) delete j.background; else j.background = st.background;
+    if (st.backgroundImage == null) delete j.backgroundImage; else j.backgroundImage = st.backgroundImage;
+    p.json = JSON.stringify(j);
+    n++;
+  });
+  await this.loadPage(this.cur);
+  this.pushHistory();
+  this.scheduleSave();
+  if (all) { this.thumbs.clear(); this.thumbAllPages(true); } else this.scheduleThumb(0);
+  toast(all ? `วางสไตล์หน้าให้ ${n} หน้าแล้ว${skipped ? ` (ข้ามหน้าที่ล็อก ${skipped} หน้า)` : ''}` : 'วางสไตล์หน้าแล้ว');
+};
+
 features.togglePageHidden = function () {
   const p = this.design.pages[this.cur];
   p.hidden = !p.hidden;
@@ -886,13 +1018,13 @@ features.openPageNotes = function () {
 features.openPageGrid = function () {
   this.flushText();
   this.design.pages[this.cur].json = this.serialize();
-  const ratio = this.W / this.H;
+  const ratioOf = (p) => { const d = pageDims(this.design, p); return d.width / d.height; };
   const m = modal({ title: 'ทุกหน้า (ลากเพื่อจัดลำดับ คลิกเพื่อไปหน้านั้น)', wide: true, body: '<div class="page-grid" data-grid></div>' });
   const grid = m.el.querySelector('[data-grid]');
   const render = () => {
     grid.innerHTML = this.design.pages.map((p, i) => `
       <div class="pg-card ${i === this.cur ? 'active' : ''} ${p.hidden ? 'is-hidden' : ''}" draggable="true" data-i="${i}">
-        <button class="pg-img" data-go="${i}" style="aspect-ratio:${ratio}">${this.thumbs.get(p.id) ? `<img src="${this.thumbs.get(p.id)}" alt="">` : ''}</button>
+        <button class="pg-img" data-go="${i}" style="aspect-ratio:${ratioOf(p)}">${this.thumbs.get(p.id) ? `<img src="${this.thumbs.get(p.id)}" alt="">` : ''}</button>
         <div class="pg-meta"><b>${i + 1}</b> ${esc(p.title || '')} ${p.hidden ? '<small>ซ่อนอยู่</small>' : ''}</div>
       </div>`).join('');
   };
@@ -932,6 +1064,41 @@ features.movePageTo = function (from, to) {
 // ------------------------------------------------------------ automatic page numbers
 const pageNumText = (fmt, i, n) => (fmt === 'nN' ? `${i + 1} / ${n}` : String(i + 1));
 
+// ------------------------------------------------------------ automatic text: today's date, design name, page count
+const TH_MONTHS = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
+const EN_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+export const AUTO_TEXTS = [
+  ['dateTH', 'วันที่ (ไทย)', 'วันที่วันนี้ เช่น 24 พฤศจิกายน 2569 — เปลี่ยนเองทุกวัน'],
+  ['dateNum', 'วันที่ (ตัวเลข)', 'เช่น 24/11/2569'],
+  ['dateEN', 'Date (English)', 'e.g. 24 November 2026'],
+  ['title', 'ชื่องาน', 'ชื่องานนี้ เปลี่ยนตามเมื่อเปลี่ยนชื่องาน'],
+  ['count', 'จำนวนหน้า', 'จำนวนหน้าทั้งหมด (ไม่นับหน้าที่ซ่อน)'],
+];
+/** Value of an automatic text now. `n` = visible page count. */
+export function autoTextValue(kind, design, n, now = new Date()) {
+  const d = now.getDate(), m = now.getMonth(), y = now.getFullYear();
+  if (kind === 'dateTH') return `${d} ${TH_MONTHS[m]} ${y + 543}`;
+  if (kind === 'dateNum') return `${d}/${m + 1}/${y + 543}`;
+  if (kind === 'dateEN') return `${d} ${EN_MONTHS[m]} ${y}`;
+  if (kind === 'title') return design.name || '';
+  if (kind === 'count') return String(n);
+  return null;
+}
+
+features.addAutoText = async function (kind) {
+  const def = AUTO_TEXTS.find((x) => x[0] === kind);
+  if (!def) return;
+  const { Textbox } = await import('fabric');
+  await ensureFont('Sarabun');
+  const t = new Textbox(autoTextValue(kind, this.design, this.visiblePageIndexes().length), {
+    fontFamily: 'Sarabun', fontSize: Math.round(this.U * 0.035), fill: '#1f2333', textAlign: 'center', width: this.U * 0.45,
+    autoText: kind, name: def[1], editable: false,
+  });
+  this.addObject(t);
+  toast(`${def[1]}: ${def[2]} (แก้ฟอนต์ สี ขนาดได้ แต่ข้อความเปลี่ยนเอง)`);
+  return t;
+};
+
 features.addPageNumber = async function (fmt = 'n') {
   const { Textbox } = await import('fabric');
   const n = this.design.pages.length;
@@ -954,7 +1121,7 @@ features.outline = function () {
     const objs = JSON.parse(p.json).objects || [];
     const heads = [];
     objs.forEach((o, idx) => {
-      if (!/text/i.test(o.type) || o.autoPage || o.autoToc || !String(o.text || '').trim()) return;
+      if (!/text/i.test(o.type) || o.autoPage || o.autoToc || o.autoText || !String(o.text || '').trim()) return;
       const size = (o.fontSize || 0) * (o.scaleY || 1);
       const level = size >= U * 0.08 ? 1 : size >= U * 0.055 ? 2 : 0;
       if (level) heads.push({ level, text: String(o.text).replace(/\s+/g, ' ').trim().slice(0, 80), idx, top: o.top });
@@ -1007,15 +1174,25 @@ features.outlineGo = async function (page, idx) {
 /** Keep every automatic page-number text in sync with its page position. */
 features.syncPageNumbers = function () {
   const n = this.design.pages.length;
+  const nVisible = this.visiblePageIndexes().length;
   let toc = false;
+  // which pages have automatic texts: one scan per page version (pages with photos are many MB of JSON, and this
+  // runs every time the page bar is drawn — scanning every page three times cost ~200 ms on a 12-page photo deck)
+  const autoOf = (this._autoOf ||= new Map());
   this.design.pages.forEach((p, i) => {
-    const hasToc = p.json.includes('"autoToc"');
-    if (!p.json.includes('"autoPage"') && !hasToc) return;
+    let a = autoOf.get(p.id);
+    if (!a || a.json !== p.json) {
+      const m = p.json.match(/"auto(Page|Toc|Text)"/g) || [];
+      a = { json: p.json, any: m.length > 0, toc: m.some((x) => x.includes('Toc')) };
+      autoOf.set(p.id, a);
+    }
+    const hasToc = a.toc;
+    if (!a.any) return;
     toc = toc || hasToc;
     const j = JSON.parse(p.json);
     let changed = false;
     for (const o of j.objects || []) {
-      const want = o.autoPage ? pageNumText(o.autoPage, i, n) : o.autoToc ? this.tocText(i) : null;
+      const want = o.autoPage ? pageNumText(o.autoPage, i, n) : o.autoToc ? this.tocText(i) : o.autoText ? autoTextValue(o.autoText, this.design, nVisible) : null;
       if (want !== null && o.text !== want) { o.text = want; changed = true; }
     }
     if (changed) p.json = JSON.stringify(j);
@@ -1023,7 +1200,7 @@ features.syncPageNumbers = function () {
   if (this.canvas) {
     let live = false;
     for (const o of this.canvas.getObjects()) {
-      const want = o.autoPage ? pageNumText(o.autoPage, this.cur, n) : o.autoToc ? this.tocText(this.cur) : null;
+      const want = o.autoPage ? pageNumText(o.autoPage, this.cur, n) : o.autoToc ? this.tocText(this.cur) : o.autoText ? autoTextValue(o.autoText, this.design, nVisible) : null;
       if (want !== null && o.text !== want) { o.set('text', want); o.initDimensions(); live = true; }
     }
     if (live) this.canvas.requestRenderAll();
@@ -1111,7 +1288,7 @@ features.openFindReplace = function () {
 };
 
 function pageThumbFor(ed, p) {
-  import('./export.js').then(({ pageThumb }) => pageThumb(ed.design, p, 200).then((u) => { ed.thumbs.set(p.id, u); ed.renderPages(); }));
+  pageThumb(ed.design, p, 200).then((u) => { ed.thumbs.set(p.id, u); ed.renderPages(); }).catch(() => {});
 }
 
 // ------------------------------------------------------------ version history
@@ -1143,7 +1320,7 @@ features.openVersions = async function () {
       ${list.length ? `<div class="ver-list">${list.map((v) => `
         <div class="ver">
           <div class="ver-thumb">${v.thumb ? `<img src="${v.thumb}" alt="">` : ''}</div>
-          <div class="ver-info"><b>${esc(v.label || 'เวอร์ชัน')}</b><small>${fmtTime(v.createdAt)} · ${v.snapshot.pages.length} หน้า · ${v.snapshot.width}×${v.snapshot.height}</small></div>
+          <div class="ver-info"><b>${esc(v.label || 'เวอร์ชัน')}</b><small>${fmtTime(v.createdAt)} · ${versionPageCount(v)} หน้า · ${v.snapshot.width}×${v.snapshot.height}</small></div>
           <button class="btn sm" data-restore="${v.id}">กู้คืน</button>
           <button class="icon-btn sm" data-del="${v.id}" title="ลบเวอร์ชันนี้">${icon('trash', 16)}</button>
         </div>`).join('')}</div>` : '<p class="empty">ยังไม่มีเวอร์ชันที่บันทึกไว้</p>'}`;
@@ -1163,14 +1340,18 @@ features.openVersions = async function () {
       const v = box._list.find((x) => x.id === r.dataset.restore);
       if (!v) return;
       await this.saveVersionNow('ก่อนกู้คืน');
-      const snap = JSON.parse(JSON.stringify(v.snapshot));
+      const snap = { ...JSON.parse(JSON.stringify({ ...v.snapshot, pagesBlob: undefined, pages: undefined })), pages: await loadVersionPages(v) };
       Object.assign(this.design, { name: snap.name, width: snap.width, height: snap.height, mm: snap.mm, pages: snap.pages });
+      // versions saved before the document setup was kept in them (no `doc` key) leave it as it is
+      if ('doc' in snap) this.design.doc = snap.doc || undefined;
+      this._decoKey = null;
+      this._tplCache = {};
       this.$('[data-name]').value = this.design.name;
       this.thumbs.clear();
       await this.loadPage(0, { fit: true });
       this.pushHistory();
       await this.saveNow();
-      this.design.pages.forEach((p) => pageThumbFor(this, p));
+      this.thumbAllPages(true);
       m.close();
       toast(`กู้คืนเวอร์ชัน ${fmtTime(v.createdAt)} แล้ว (กดเลิกทำเพื่อย้อนกลับได้)`, 'ok', 4000);
     }

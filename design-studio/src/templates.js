@@ -154,7 +154,8 @@ export const TEMPLATES = [
     ],
   },
   ...GENERATED_TEMPLATES,
-  ...PRO_INDEX.map((t) => ({ ...t, cat: PRO_CATEGORY, items: [], pro: true, page: null })),
+  // pro templates: one card each; `pages` = page names (a deck has several pages of one design)
+  ...PRO_INDEX.map((t) => ({ ...t, cat: PRO_CATEGORY, items: [], pro: true, data: null })),
 ];
 
 export const TEMPLATE_CATEGORIES = ['ทั้งหมด', PRO_CATEGORY, ...new Set(TEMPLATES.map((t) => t.cat).filter((c) => c !== PRO_CATEGORY))];
@@ -185,18 +186,25 @@ export function pageGradient(a, b, W, H) {
 let proPages = null;
 /** Load the pages of the pro templates (once); call before buildTemplate. */
 export async function loadTemplatePage(tpl) {
-  if (!tpl || !tpl.pro || tpl.page) return;
+  if (!tpl || !tpl.pro || tpl.data) return;
   proPages ||= import('./protemplates.json').then((m) => {
-    const byId = Object.fromEntries(m.default.map((x) => [x.id, x.page]));
-    for (const t of TEMPLATES) if (t.pro) t.page = byId[t.id];
+    const byId = Object.fromEntries(m.default.map((x) => [x.id, x.pages.map((p) => p.page)]));
+    for (const t of TEMPLATES) if (t.pro) t.data = byId[t.id];
   });
   await proPages;
 }
 
-export function buildTemplate(tpl, W, H) {
+/** Number of pages a template has (a deck has several; other templates are one page). */
+export const templatePageCount = (tpl) => (tpl.pro && tpl.pages ? tpl.pages.length : 1);
+
+/** Index of a template by position or by id (`'proposal'`). */
+export const templateIndex = (i) => (typeof i === 'string' && !/^\d+$/.test(i) ? TEMPLATES.findIndex((t) => t.id === i) : +i);
+
+/** Build page `p` of a template for a W×H page. */
+export function buildTemplate(tpl, W, H, p = 0) {
   if (tpl.pro) {
-    if (!tpl.page) throw new Error('template page not loaded: ' + tpl.id);
-    return buildPageTemplate(tpl, W, H);
+    if (!tpl.data) throw new Error('template page not loaded: ' + tpl.id);
+    return buildPageTemplate(tpl, tpl.data[Math.min(p, tpl.data.length - 1)], W, H);
   }
   const u = Math.min(W, H);
   const objs = [];
@@ -271,10 +279,10 @@ export function buildTemplate(tpl, W, H) {
  * A template stored as a finished page (designed at tpl.w×tpl.h): scaled uniformly to fit the
  * W×H page and centred. Objects come back as plain JSON wrapped in { toObject } like fabric objects.
  */
-function buildPageTemplate(tpl, W, H) {
+function buildPageTemplate(tpl, page, W, H) {
   const s = Math.min(W / tpl.w, H / tpl.h);
   const dx = (W - tpl.w * s) / 2, dy = (H - tpl.h * s) / 2;
-  const objects = tpl.page.objects.map((o) => {
+  const objects = page.objects.map((o) => {
     const c = structuredClone(o);
     c.left = (o.left || 0) * s + dx;
     c.top = (o.top || 0) * s + dy;
@@ -283,7 +291,7 @@ function buildPageTemplate(tpl, W, H) {
     if (c.src) c.src = libraryPhotoSrc(c.src); // the library photo, wherever this build keeps it
     return { toObject: () => structuredClone(c) };
   });
-  return { objects, background: structuredClone(tpl.page.background) };
+  return { objects, background: structuredClone(page.background) };
 }
 
 function pageFonts(objs, out = new Set()) {

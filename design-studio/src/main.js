@@ -9,15 +9,16 @@ if (!uiFontLoaded()) {
 } // Thai word wrapping for every textbox (must load before any text is built)
 import { Editor, BLANK_PAGE } from './editor.js';
 import { PRESETS } from './presets.js';
-import { listDesigns, getDesign, saveDesign, deleteDesign, deleteVersionsOf, uid } from './storage.js';
+import { listDesigns, getDesign, saveDesign, deleteDesign, deleteVersionsOf, uid, pageCountOf, listOrgTemplates, getOrgTemplate } from './storage.js';
 import { icon } from './icons.js';
-import { hostDownloadsReady, renderPage } from './export.js';
-import { TEMPLATES, TEMPLATE_CATEGORIES, buildTemplate, templateFonts, loadTemplatePage } from './templates.js';
+import { hostDownloadsReady, renderPage, canvasObjectURL } from './export.js';
+import { TEMPLATES, TEMPLATE_CATEGORIES, buildTemplate, templateFonts, loadTemplatePage, templatePageCount } from './templates.js';
 import { ensureFonts } from './fonts.js';
 
 // as a claude.ai Artifact, get the platform's file-save ready early (no-op in a normal browser)
 hostDownloadsReady();
 import { esc, h, toast, modal, confirmDialog, promptDialog, popover, closePopover } from './ui.js';
+import { sizeFieldsHTML, bindSizeFields } from './sizeinput.js';
 
 const app = document.getElementById('app');
 let editor = null;
@@ -26,6 +27,7 @@ function newDesign({ w, h: hh, mm = null, name }) {
   return {
     id: uid(),
     name: name || 'งานออกแบบไม่มีชื่อ',
+    nameAuto: true, // named after its first heading until the user names it (like Canva)
     width: w,
     height: hh,
     mm,
@@ -33,6 +35,17 @@ function newDesign({ w, h: hh, mm = null, name }) {
     createdAt: Date.now(),
     updatedAt: Date.now(),
   };
+}
+
+/** A new design that starts as a copy of a company template (brand kit). */
+async function createFromOrgTemplate(id) {
+  const t = await getOrgTemplate(id);
+  if (!t) return toast('ไม่พบเทมเพลตนี้', 'error');
+  const d = newDesign({ w: t.width, h: t.height, mm: t.mm || null, name: t.name });
+  d.pages = t.pages.map((p) => ({ ...p, id: uid() }));
+  if (t.doc) d.doc = JSON.parse(JSON.stringify(t.doc));
+  await saveDesign(d);
+  location.hash = `#/d/${d.id}`;
 }
 
 async function createAndOpen(spec, then = null) {
@@ -82,13 +95,20 @@ function templateThumb(i, preset) {
   const key = `${i}:${preset}`;
   if (!thumbCache.has(key)) {
     thumbCache.set(key, (thumbQueue = thumbQueue.then(async () => {
+      // the home page / template list was left (e.g. a design was opened): don't keep rendering previews nobody
+      // sees — they competed with opening the editor and made it take seconds
+      // (checked again after every wait: a preview already started when the page was left stops there too)
+      const gone = () => { if (document.querySelector(`img[data-tthumb="${key}"]`)) return false; thumbCache.delete(key); return true; };
+      if (gone()) return '';
       const t = TEMPLATES[i], p = PRESETS[preset];
       await loadTemplatePage(t);
       await Promise.race([ensureFonts(templateFonts(t)), new Promise((r) => setTimeout(r, 2500))]);
+      if (gone()) return '';
       const { objects, background } = buildTemplate(t, p.w, p.h);
       const json = { version: '6.9.1', objects: objects.map((o) => o.toObject()), background: background.toObject ? background.toObject() : background };
       const sc = await renderPage({ width: p.w, height: p.h, pages: [] }, json, { deco: false });
-      const url = sc.toDataURL({ format: 'jpeg', quality: 0.82, multiplier: 360 / Math.max(p.w, p.h) });
+      if (gone()) { sc.dispose(); return ''; }
+      const url = await canvasObjectURL(sc, { format: 'jpeg', quality: 0.82, multiplier: 360 / Math.max(p.w, p.h) });
       sc.dispose();
       return url;
     }).catch(() => '')));
@@ -109,7 +129,7 @@ const tplCard = (i, preset = tplPreset(TEMPLATES[i])) => {
   const p = PRESETS[preset];
   return `<button class="tpl-card" data-tpl="${i}" data-tpl-size="${preset}" title="${esc(TEMPLATES[i].name)}">
     <span class="tpl-img" style="aspect-ratio:${p.w}/${p.h}"><img data-tthumb="${i}:${preset}" alt=""></span>
-    <span class="tpl-name">${esc(TEMPLATES[i].name)}</span><small>${esc(p.name)}</small></button>`;
+    <span class="tpl-name">${esc(TEMPLATES[i].name)}</span><small>${esc(p.name)}${templatePageCount(TEMPLATES[i]) > 1 ? ` · ${templatePageCount(TEMPLATES[i])} หน้า` : ''}</small></button>`;
 };
 
 function templateBrowser(cat = 'ทั้งหมด', q = '') {
@@ -204,7 +224,7 @@ async function importProjectFile(file) {
 async function duplicateDesign(id) {
   const d = await getDesign(id);
   if (!d) return;
-  const c = { ...d, id: uid(), name: d.name + ' (สำเนา)', createdAt: Date.now(), updatedAt: Date.now(), pages: d.pages.map((p) => ({ ...p, id: uid() })) };
+  const c = { ...d, id: uid(), name: d.name + ' (สำเนา)', nameAuto: false, createdAt: Date.now(), updatedAt: Date.now(), pages: d.pages.map((p) => ({ ...p, id: uid() })) };
   await saveDesign(c);
   return c;
 }
@@ -213,21 +233,16 @@ function customSizeDialog() {
   const m = modal({
     title: 'กำหนดขนาดเอง',
     body: `
-      <div class="size-form">
-        <label>กว้าง <input class="input" type="number" data-w value="1080" min="16" max="8000"></label>
-        <span>×</span>
-        <label>สูง <input class="input" type="number" data-h value="1080" min="16" max="8000"></label>
-        <span>px</span>
-      </div>
+      ${sizeFieldsHTML({ w: 1080, h: 1080 })}
       <div class="modal-actions"><button class="btn" data-no>ยกเลิก</button><button class="btn primary" data-go>สร้างงานออกแบบ</button></div>`,
   });
+  const size = bindSizeFields(m.el);
   m.el.querySelector('[data-no]').onclick = () => m.close();
   m.el.querySelector('[data-go]').onclick = () => {
-    const w = Math.round(+m.el.querySelector('[data-w]').value);
-    const hh = Math.round(+m.el.querySelector('[data-h]').value);
-    if (!(w >= 16 && hh >= 16 && w <= 8000 && hh <= 8000)) return toast('ขนาดต้องอยู่ระหว่าง 16 – 8000 px', 'error');
+    const r = size.read();
+    if (r.error) return toast(r.error, 'error');
     m.close();
-    createAndOpen({ w, h: hh });
+    createAndOpen({ w: r.w, h: r.h, mm: r.mm });
   };
 }
 
@@ -278,6 +293,7 @@ async function moveToFolderDialog(d) {
 async function renderHome(filter = homeFilter) {
   homeFilter = filter;
   const designs = await listDesigns();
+  const orgs = await listOrgTemplates().catch(() => []);
   const folders = folderList(designs);
   if (filter.startsWith('f:') && !folders.includes(filter.slice(2))) filter = homeFilter = 'all';
   const cur = filter.startsWith('f:') ? filter.slice(2) : null;
@@ -323,6 +339,10 @@ async function renderHome(filter = homeFilter) {
         <h2>ปุ่มลัด</h2>
         <div class="hscroll shortcut-row">${SHORTCUTS.map((t, i) => `<button class="shortcut" data-short="${i}"><span class="sc-ic" style="background:linear-gradient(135deg,${t.g[0]},${t.g[1]})">${icon(t.ic, 34)}</span><span>${esc(t.label)}</span></button>`).join('')}</div>
       </section>
+      ${orgs.length ? `<section class="home-sec org-home">
+        <div class="sec-head"><h2>⭐ เทมเพลตองค์กร</h2></div>
+        <div class="hscroll tpl-row">${orgs.map((t) => `<button class="tpl-card" data-org="${t.id}" title="สร้างงานใหม่จาก ${esc(t.name)}"><span class="tpl-img" style="aspect-ratio:${t.width}/${t.height}">${t.thumb ? `<img class="ready" src="${t.thumb}" alt="">` : '⭐'}</span><span class="tpl-name">${esc(t.name)}</span><small>เทมเพลตองค์กร · ${pageCountOf(t)} หน้า</small></button>`).join('')}</div>
+      </section>` : ''}
       <section class="home-sec">
         <div class="sec-head"><h2>เทมเพลตที่คุณอาจชอบ</h2><button class="link" data-act="all-templates">ดูทั้งหมด</button></div>
         <div class="hscroll tpl-row">${PICKS.filter((i) => TEMPLATES[i]).map((i) => tplCard(i)).join('')}</div>
@@ -343,7 +363,7 @@ async function renderHome(filter = homeFilter) {
           <div class="design-card" data-name="${esc(d.name.toLowerCase())}" data-starred="${d.starred ? 1 : 0}" data-folder="${esc(d.folder || '')}">
             <button class="design-thumb" data-open="${d.id}" style="aspect-ratio:${d.width}/${d.height}">${d.thumb ? `<img src="${d.thumb}" alt="">` : ''}</button>
             <div class="design-meta">
-              <div><b title="${esc(d.name)}">${esc(d.name)}</b><small>${d.width}×${d.height} · ${d.pages.length} หน้า · ${relTime(d.updatedAt)}</small></div>
+              <div><b title="${esc(d.name)}">${esc(d.name)}</b><small>${d.width}×${d.height} · ${pageCountOf(d)} หน้า · ${relTime(d.updatedAt)}</small></div>
               <button class="icon-btn sm star ${d.starred ? 'on' : ''}" data-star="${d.id}" title="${d.starred ? 'เลิกติดดาว' : 'ติดดาว'}" aria-pressed="${!!d.starred}">${d.starred ? '★' : '☆'}</button>
               <button class="icon-btn sm" data-menu="${d.id}" title="ตัวเลือก">${icon('more', 18)}</button>
             </div>
@@ -390,8 +410,9 @@ async function renderHome(filter = homeFilter) {
       if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' }); else window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
-    const t = e.target.closest('[data-act],[data-preset],[data-open],[data-menu]');
+    const t = e.target.closest('[data-act],[data-preset],[data-open],[data-menu],[data-org]');
     if (!t) return;
+    if (t.dataset.org) return createFromOrgTemplate(t.dataset.org);
     if (t.dataset.preset !== undefined) {
       const p = PRESETS[+t.dataset.preset];
       return createAndOpen({ w: p.w, h: p.h, mm: p.mm, name: p.name });
@@ -463,6 +484,8 @@ function designMenu(anchor, id) {
   };
 }
 
+let openCreateOnHome = false;
+
 async function route() {
   closePopover();
   if (editor) {
@@ -472,7 +495,10 @@ async function route() {
   const m = location.hash.match(/^#\/d\/([\w-]+)/);
   if (!m) {
     document.title = 'Lai Studio';
-    return renderHome();
+    await renderHome();
+    // editor › ไฟล์ › สร้างงานออกแบบใหม่: home, with the size picker open
+    if (openCreateOnHome) { openCreateOnHome = false; createSheet(); }
+    return;
   }
   const d = await getDesign(m[1]);
   if (!d) {
@@ -491,6 +517,7 @@ async function route() {
         location.hash = `#/d/${c.id}`;
         return;
       }
+      if (opts.newDesign) openCreateOnHome = true;
       location.hash = '';
     },
   });

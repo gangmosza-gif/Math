@@ -3,7 +3,11 @@
 //   node tools/build-graphics.mjs            (downloads the icon sets with `npm pack` into a temp folder)
 //   node tools/build-graphics.mjs <dir>      (uses <dir>/<set>/package/icons.json that were already unpacked)
 //
-// Sets used (all free for commercial use):
+// Sets used (all free for commercial use, and free to ship inside an app):
+//   Flat Color Icons                                   – MIT, Icons8
+//   IconPark (multicolour)                             – Apache 2.0, ByteDance
+//   Phosphor (duotone)                                 – MIT
+//   Open Peeps, Open Doodles (tools/vendor/)           – CC0, Pablo Stanley
 //   Fluent Emoji (3D + flat), Fluent UI Color icons  – MIT, Microsoft
 //   Tabler Icons                                       – MIT
 //   Simple Icons (brand logos)                         – CC0 (logos remain trademarks of their owners)
@@ -12,14 +16,16 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { decorItems, pixelItems } from './decor.mjs';
 
-const SETS = ['fluent-emoji', 'fluent-emoji-flat', 'fluent-color', 'tabler', 'simple-icons', 'streamline-freehand-color', 'streamline-kameleon-color', 'streamline-stickies-color'];
+const SETS = ['fluent-emoji', 'fluent-emoji-flat', 'fluent-color', 'tabler', 'simple-icons', 'streamline-freehand-color', 'streamline-kameleon-color', 'streamline-stickies-color', 'flat-color-icons', 'icon-park', 'ph'];
 let dir = process.argv[2];
 if (!dir) {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lai-gfx-'));
   for (const s of SETS) {
-    const tgz = execFileSync('npm', ['pack', `@iconify-json/${s}`, '--silent'], { cwd: dir }).toString().trim().split('\n').pop();
+    // npm is npm.cmd on Windows: run it through the shell there
+    const tgz = execFileSync('npm', ['pack', `@iconify-json/${s}`, '--silent'], { cwd: dir, shell: process.platform === 'win32' }).toString().trim().split('\n').pop();
     fs.mkdirSync(path.join(dir, s), { recursive: true });
     execFileSync('tar', ['xzf', tgz, '-C', s], { cwd: dir });
   }
@@ -49,6 +55,8 @@ const TH = {
   soccer: 'ฟุตบอล', basketball: 'บาสเกตบอล', volleyball: 'วอลเลย์บอล', tennis: 'เทนนิส', badminton: 'แบดมินตัน', running: 'วิ่ง', swimming: 'ว่ายน้ำ', sport: 'กีฬา', football: 'ฟุตบอล',
   smile: 'ยิ้ม', smiling: 'ยิ้ม', face: 'หน้า อีโมจิ', grinning: 'ยิ้ม', laughing: 'หัวเราะ', thumbs: 'ยกนิ้ว', clapping: 'ปรบมือ', waving: 'โบกมือ', hand: 'มือ', ok: 'โอเค', check: 'ถูก เครื่องหมายถูก', cross: 'ผิด กากบาท', warning: 'คำเตือน', question: 'คำถาม', exclamation: 'ตกใจ',
   aries: 'ราศีเมษ', taurus: 'ราศีพฤษภ', gemini: 'ราศีเมถุน', cancer: 'ราศีกรกฎ', leo: 'ราศีสิงห์', virgo: 'ราศีกันย์', libra: 'ราศีตุล', scorpio: 'ราศีพิจิก', sagittarius: 'ราศีธนู', capricorn: 'ราศีมังกร', aquarius: 'ราศีกุมภ์', pisces: 'ราศีมีน', ophiuchus: 'ราศีคนแบกงู',
+  bank: 'ธนาคาร', wallet: 'กระเป๋าสตางค์', piggy: 'กระปุกออมสิน ออม', receipt: 'ใบเสร็จ', invoice: 'ใบแจ้งหนี้', percent: 'เปอร์เซ็นต์ ดอกเบี้ย', vault: 'ตู้เซฟ', safe: 'ตู้เซฟ ปลอดภัย', credit: 'บัตรเครดิต', card: 'บัตร', currency: 'สกุลเงิน', exchange: 'แลกเปลี่ยน', transfer: 'โอน', handshake: 'จับมือ ข้อตกลง', fingerprint: 'ลายนิ้วมือ', password: 'รหัสผ่าน', identification: 'บัตรประชาชน', signature: 'ลายเซ็น', factory: 'โรงงาน', city: 'เมือง', cash: 'เงินสด', dollar: 'ดอลลาร์ เงิน', yen: 'เงิน', coins: 'เหรียญ เงิน', pay: 'จ่าย ชำระ', paid: 'จ่ายแล้ว', payment: 'ชำระเงิน', finance: 'การเงิน', trend: 'แนวโน้ม', pie: 'กราฟวงกลม', line: 'เส้น', statistics: 'สถิติ', sales: 'ยอดขาย', customer: 'ลูกค้า', support: 'บริการ ช่วยเหลือ', businessman: 'นักธุรกิจ', businesswoman: 'นักธุรกิจ', manager: 'ผู้จัดการ', collaboration: 'ทำงานร่วมกัน ทีม', conference: 'ประชุม', organization: 'องค์กร', department: 'แผนก', database: 'ฐานข้อมูล', privacy: 'ความเป็นส่วนตัว', approval: 'อนุมัติ', approve: 'อนุมัติ', survey: 'แบบสำรวจ', planner: 'วางแผน', calendar2: 'ปฏิทิน', file: 'ไฟล์ เอกสาร', folder: 'แฟ้ม โฟลเดอร์', storefront: 'ร้านค้า หน้าร้าน', buildings: 'อาคาร ตึก', user2: 'ผู้ใช้', users: 'ผู้ใช้ กลุ่ม', chat: 'แชท', wifi: 'ไวไฟ', cloud2: 'คลาวด์', globe2: 'โลก', qr: 'คิวอาร์', barcode: 'บาร์โค้ด', scan: 'สแกน',
+  dancing: 'เต้น', sitting: 'นั่ง', laying: 'นอน', meditating: 'นั่งสมาธิ', selfie: 'เซลฟี่ ถ่ายรูป', swinging: 'ชิงช้า', jumping: 'กระโดด', jump: 'กระโดด', sprinting: 'วิ่ง', strolling: 'เดินเล่น', chilling: 'พักผ่อน', petting: 'ลูบหมา สัตว์เลี้ยง', loving: 'รัก', unboxing: 'แกะกล่อง พัสดุ', float: 'ลอย', levitate: 'ลอย', rolling: 'กลิ้ง', skating: 'สเก็ต', ballet: 'บัลเลต์ เต้น', doggie: 'หมา', clumsy: 'ซุ่มซ่าม', groovy: 'เต้น', moshing: 'เต้น', zombieing: 'ซอมบี้', sleek: 'เท่', bikini: 'ชายหาด',
   home: 'บ้าน', house: 'บ้าน', building: 'อาคาร ตึก', shop: 'ร้าน', store: 'ร้านค้า', cart: 'รถเข็น ช้อปปิ้ง', shopping: 'ช้อปปิ้ง', bag: 'กระเป๋า ถุง', location: 'ตำแหน่ง', pin: 'หมุด', link: 'ลิงก์', settings: 'ตั้งค่า', lock: 'กุญแจ ล็อก', key: 'กุญแจ', shield: 'โล่ ปลอดภัย', music: 'เพลง ดนตรี', video: 'วิดีโอ', image: 'รูปภาพ', photo: 'รูปภาพ', health: 'สุขภาพ', medical: 'การแพทย์', doctor: 'หมอ', heartbeat: 'ชีพจร', leaf2: 'ใบไม้',
 };
 const thaiOf = (name) => [...new Set(name.split('-').flatMap((t) => (TH[t] ? words(TH[t]) : [])))].join(' ');
@@ -150,8 +158,70 @@ add({ k: 'kameleon', title: 'ภาพประกอบวงกลม', kind: 
   });
 }
 
+// hand-drawn illustrations by Pablo Stanley (CC0), cleaned into tools/vendor/ by tools/import-open-illustrations.mjs
+{
+  const vendor = path.join(path.dirname(fileURLToPath(import.meta.url)), 'vendor');
+  const svgItems = (dir, thai) => fs.readdirSync(path.join(vendor, dir)).filter((f) => f.endsWith('.svg'))
+    .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))
+    .map((f) => {
+      const svg = fs.readFileSync(path.join(vendor, dir, f), 'utf8');
+      const [, , , w, h] = svg.match(/viewBox="([-\d.]+) ([-\d.]+) ([\d.]+) ([\d.]+)"/).map(Number);
+      const body = svg.replace(/^<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '');
+      const name = f.replace(/\.svg$/, '');
+      return [name, body, w, h, `${thai} ${thaiOf(name)}`.trim()];
+    });
+  collections.push({ k: 'peeps', title: 'คนวาดมือ (Open Peeps)', kind: 'color', license: 'CC0', credit: 'Open Peeps by Pablo Stanley – openpeeps.com (CC0)', set: 'open-peeps', items: svgItems('open-peeps', 'คน ผู้คน วาดมือ ลายเส้น พนักงาน ลูกค้า') });
+  collections.push({ k: 'doodles', title: 'ภาพลายเส้นคน (Open Doodles)', kind: 'color', license: 'CC0', credit: 'Open Doodles by Pablo Stanley – opendoodles.com (CC0)', set: 'open-doodles', items: svgItems('open-doodles', 'คน วาดมือ ลายเส้น ท่าทาง') });
+}
+
+// colourful flat icons (Flat Color Icons, Icons8, MIT) – brand / OS logos left out
+add({ k: 'flatcolor', title: 'ไอคอนสีแบน (Flat Color)', kind: 'color', license: 'MIT', credit: 'Flat Color Icons © Icons8 (MIT)' }, 'flat-color-icons',
+  roundRobin(Object.keys(data['flat-color-icons'].icons).filter((n) => !/^(android-os|bbc|debian|dribbble|google|linux|reddit|steam|stumbleupon|icons8-cup|cd-logo|dvd-logo)$/.test(n))));
+
+// IconPark multicolour (ByteDance, Apache 2.0), grouped by its own categories
+{
+  const meta = JSON.parse(fs.readFileSync(path.join(dir, 'icon-park', 'package', 'metadata.json'), 'utf8')).categories;
+  const IP = { license: 'Apache-2.0', credit: 'IconPark © ByteDance (Apache 2.0)' };
+  const groups = [
+    ['ip-money', 'ไอคอนสี: การเงินและธนาคาร', ['Money']],
+    ['ip-charts', 'ไอคอนสี: กราฟและข้อมูล', ['Charts', 'Datas']],
+    ['ip-office', 'ไอคอนสี: สำนักงานและเอกสาร', ['Office']],
+    ['ip-people', 'ไอคอนสี: คนและการสื่อสาร', ['Peoples', 'Character', 'Communicate', 'Hands']],
+    ['ip-safe', 'ไอคอนสี: ความปลอดภัยและเชื่อมต่อ', ['Safe', 'Connect']],
+    ['ip-device', 'ไอคอนสี: อุปกรณ์และเทคโนโลยี', ['Hardware']],
+    ['ip-build', 'ไอคอนสี: อาคาร อุตสาหกรรม พลังงาน', ['Build', 'Industry', 'Energy']],
+    ['ip-travel', 'ไอคอนสี: เดินทาง เวลา อากาศ', ['Travel', 'Time', 'Weather']],
+    ['ip-life', 'ไอคอนสี: สุขภาพ อาหาร ชีวิตประจำวัน', ['Health', 'Foods', 'Life']],
+    ['ip-fun', 'ไอคอนสี: กีฬา ดนตรี เกม สัตว์', ['Sports', 'Music', 'Game', 'Animals']],
+  ];
+  const ic = data['icon-park'].icons;
+  for (const [k, title, cats] of groups) {
+    const names = [...new Set(cats.flatMap((c) => meta[c] || []))].filter((n) => ic[n]);
+    add({ k, title, kind: 'color', ...IP }, 'icon-park', names);
+  }
+}
+
+// Phosphor duotone (MIT): recolourable two-tone icons, grouped by name
+{
+  const duo = Object.keys(data.ph.icons).filter((n) => n.endsWith('-duotone'));
+  const PH = { kind: 'mono', mode: 'fill', license: 'MIT', credit: 'Phosphor Icons (MIT)' };
+  const groups = [
+    ['ph-money', 'ไอคอนสองโทน: การเงินและธุรกิจ', /^(money|bank|coin|coins|currency|wallet|credit-card|piggy-bank|receipt|invoice|percent|calculator|vault|scales|chart|trend|hand-coins|hand-deposit|hand-withdraw|cash-register|storefront|tag|barcode|qr-code|briefcase|handshake|presentation|strategy|target|chart-line|chart-pie|chart-bar|seal-check|certificate)/],
+    ['ph-people', 'ไอคอนสองโทน: คนและการสื่อสาร', /^(person|user|users|identification|address-book|chat|chats|phone|envelope|megaphone|headset|smiley|hand|hands|baby|student|chalkboard-teacher)/],
+    ['ph-tech', 'ไอคอนสองโทน: ดิจิทัลและความปลอดภัย', /^(device|desktop|laptop|monitor|cpu|wifi|cloud|database|globe|lock|shield|key|fingerprint|password|scan|bluetooth|sim-card|share|link|app|browser|qr|robot|code|bug)/],
+    ['ph-office', 'ไอคอนสองโทน: สำนักงานและเอกสาร', /^(file|folder|clipboard|note|calendar|clock|alarm|timer|hourglass|printer|archive|book|pen|pencil|paperclip|stamp|signature|newspaper|kanban|list-checks|check|seal|tray|envelope-open)/],
+    ['ph-places', 'ไอคอนสองโทน: สถานที่และทั่วไป', /^(building|buildings|house|city|map|airplane|car|bus|train|factory|warehouse|tree|sun|cloud-rain|lightbulb|rocket|trophy|medal|star|heart|gift|coffee|flag|compass|globe-hemisphere|leaf|plant)/],
+  ];
+  const used = new Set();
+  for (const [k, title, re] of groups) {
+    const names = roundRobin(duo.filter((n) => re.test(n) && !used.has(n))).slice(0, 180);
+    names.forEach((n) => used.add(n));
+    add({ k, title, ...PH }, 'ph', names);
+  }
+}
+
 // ---------------------------------------------------------------- write
-const out = path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'src', 'graphics-data.js');
+const out = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'graphics-data.js');
 const total = collections.reduce((a, c) => a + c.items.length, 0);
 fs.writeFileSync(out, `// Generated by tools/build-graphics.mjs – do not edit by hand.\n// ${total} graphics in ${collections.length} collections. Licences and credits are listed per collection.\nexport default ${JSON.stringify(collections)};\n`);
 console.log(`${total} graphics, ${collections.length} collections, ${(fs.statSync(out).size / 1e6).toFixed(2)} MB`);

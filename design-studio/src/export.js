@@ -5,6 +5,7 @@ import { jsPDF } from 'jspdf';
 import JSZip from 'jszip';
 import { ensureFonts, fontsInJSON, fontFaceInline, FONT_NAMES } from './fonts.js';
 import { buildCmykPdf } from './cmyk.js';
+import { forPage } from './pagesize.js';
 import { util as fabricUtil, Point } from 'fabric';
 import sarabunURL from './assets/Sarabun-Regular.ttf?url';
 
@@ -75,6 +76,7 @@ export function pageRef(design, p) {
 
 export async function renderPage(design, pageArg, { transparent = false, forceBg = null, bleed = 0, deco = true } = {}) {
   const { json: pageJSON, idx: pageIdx } = pageRef(design, pageArg);
+  design = forPage(design, pageIdx >= 0 ? design.pages[pageIdx] : null); // pages can have their own size
   // header/footer, page number, watermark and page border (document setup) — only for real pages of the design
   let num = null;
   if (deco && hasDoc(design)) {
@@ -100,7 +102,8 @@ export async function renderPage(design, pageArg, { transparent = false, forceBg
   if (decoSpecs.length) decorationObjects(fabricNS, decoSpecs, false).forEach((o) => sc.add(o));
   if (transparent) sc.backgroundColor = '';
   else if (!sc.backgroundColor && forceBg) sc.backgroundColor = forceBg;
-  sc.renderAll();
+  // no sc.renderAll() here: every caller draws the page itself (toDataURL / toCanvasElement at its own size) or
+  // only reads the objects — drawing the full-size page first doubled the cost of every thumbnail and slide
   return sc;
 }
 
@@ -132,9 +135,10 @@ export async function pageToDataURL(design, pageJSON, { format = 'png', multipli
 }
 
 export async function pageToSVG(design, pageArg) {
-  const { json: pageJSON } = pageRef(design, pageArg);
+  const { json: pageJSON, idx } = pageRef(design, pageArg);
   const json = typeof pageJSON === 'string' ? JSON.parse(pageJSON) : pageJSON;
   const sc = await renderPage(design, pageArg);
+  design = forPage(design, idx >= 0 ? design.pages[idx] : null);
   let svg = sc.toSVG({ width: design.width, height: design.height, viewBox: { x: 0, y: 0, width: design.width, height: design.height } });
   sc.dispose();
   const fonts = fontsInJSON(json).filter((f) => FONT_NAMES.includes(f));
@@ -209,42 +213,48 @@ export async function exportDesign(design, opts) {
   if (format === 'pptx') {
     const { default: PptxGenJS } = await import('pptxgenjs');
     const pptx = new PptxGenJS();
-    const wIn = design.width / 96, hIn = design.height / 96;
+    const D0 = forPage(design, list[0]?.page);
+    const wIn = D0.width / 96, hIn = D0.height / 96;
     const k = Math.min(1, 13.33 / Math.max(wIn, hIn) * 1.0);
     pptx.defineLayout({ name: 'LAI', width: Math.max(1, wIn * k), height: Math.max(1, hIn * k) });
     pptx.layout = 'LAI';
     for (let n = 0; n < list.length; n++) {
       onProgress(n, list.length);
       const url = await pageToDataURL(design, list[n].page, { format: 'png', multiplier: Math.max(1, scale) });
-      pptx.addSlide().addImage({ data: url, x: 0, y: 0, w: wIn * k, h: hIn * k });
+      // PowerPoint has one slide size: a page of another size is fitted inside it
+      const D = forPage(design, list[n].page);
+      const f = Math.min(D0.width / D.width, D0.height / D.height);
+      const w = (D.width * f) / 96 * k, h = (D.height * f) / 96 * k;
+      pptx.addSlide().addImage({ data: url, x: (wIn * k - w) / 2, y: (hIn * k - h) / 2, w, h });
     }
     onProgress(list.length, list.length);
     const blob = await pptx.write({ outputType: 'blob' });
     return downloadBlob(blob, `${name}.pptx`);
   }
 
-  if (format === 'pdf' && opts.print && opts.cmyk) return exportCmykPDF(design, list, name, onProgress);
-  if (format === 'pdf' && opts.print) return exportPrintPDF(design, list, name, onProgress, opts.searchable !== false);
+  if (format === 'pdf' && opts.print && opts.cmyk) return exportCmykPDF(design, list, name, onProgress, opts.protect);
+  if (format === 'pdf' && opts.print) return exportPrintPDF(design, list, name, onProgress, opts.searchable !== false, opts.protect);
 
   if (format === 'pdf') {
-    const mm = design.mm;
-    const unit = mm ? 'mm' : 'pt';
-    const pw = mm ? mm[0] : design.width * 0.75;
-    const ph = mm ? mm[1] : design.height * 0.75;
-    const orientation = pw > ph ? 'landscape' : 'portrait';
-    const pdf = new jsPDF({ orientation, unit, format: [pw, ph], compress: true });
+    // one unit for the whole file (mm when any page is paper-sized); every page keeps its own size and orientation
+    const unit = list.some((x) => forPage(design, x.page).mm) ? 'mm' : 'pt';
+    const dims = (D) => (D.mm ? (unit === 'mm' ? D.mm : D.mm.map((v) => (v / 25.4) * 72)) : [D.width * 0.75, D.height * 0.75].map((v) => (unit === 'mm' ? (v / 72) * 25.4 : v)));
+    const [pw0, ph0] = dims(forPage(design, list[0]?.page));
+    const pdf = new jsPDF({ orientation: pw0 > ph0 ? 'landscape' : 'portrait', unit, format: [pw0, ph0], compress: true });
     if (opts.searchable !== false) await textLayerFont(pdf);
     for (let k = 0; k < list.length; k++) {
       onProgress(k, list.length);
-      if (k > 0) pdf.addPage([pw, ph], orientation);
+      const D = forPage(design, list[k].page);
+      const [pw, ph] = dims(D);
+      if (k > 0) pdf.addPage([pw, ph], pw > ph ? 'landscape' : 'portrait');
       const url = await pageToDataURL(design, list[k].page, { format: 'jpeg', multiplier: scale, quality: 0.95 });
       pdf.addImage(url, 'JPEG', 0, 0, pw, ph, undefined, 'FAST');
-      if (opts.searchable !== false) await addTextLayer(pdf, design, list[k].page, pw / design.width, 0, 0, unit === 'mm' ? 72 / 25.4 : 1);
-      const f = pw / design.width;
+      if (opts.searchable !== false) await addTextLayer(pdf, D, list[k].page, pw / D.width, 0, 0, unit === 'mm' ? 72 / 25.4 : 1);
+      const f = pw / D.width;
       for (const l of await pageLinks(design, list[k].page)) pdf.link(l.left * f, l.top * f, l.width * f, l.height * f, { url: l.url });
     }
     onProgress(list.length, list.length);
-    return downloadBlob(pdf.output('blob'), `${name}.pdf`);
+    return savePDF(pdf.output('blob'), `${name}.pdf`, opts.protect);
   }
 
   const ext = format === 'jpg' ? 'jpg' : format;
@@ -270,47 +280,85 @@ export async function exportDesign(design, opts) {
   return downloadBlob(blob, `${name}.zip`);
 }
 
+/** Every PDF leaves through here: with `protect` ({ userPassword, print, copy }) it is AES-256 encrypted. */
+async function savePDF(data, filename, protect) {
+  let blob = data instanceof Blob ? data : new Blob([data], { type: 'application/pdf' });
+  if (protect && protect.userPassword) {
+    const { encryptPDF } = await import('./pdfcrypt.js');
+    blob = await encryptPDF(blob, protect);
+  }
+  return downloadBlob(blob, filename);
+}
+
 /** Open the browser print dialog with every page as an image. */
 export async function printDesign(design) {
+  // ~300 dpi of the paper: an A4 design (already 2480 px wide) is printed as is, a small social post is doubled.
+  // (A fixed ×2 made every A4 page a 4960×7016 PNG — seconds per page and hundreds of MB for a long document.)
+  // every page prints on paper of its own size (named @page rules), so a landscape page comes out landscape
+  const sizes = [];
   const imgs = [];
-  for (const p of design.pages.filter((x) => !x.hidden)) imgs.push(await pageToDataURL(design, p, { format: 'png', multiplier: 2 }));
+  for (const p of design.pages.filter((x) => !x.hidden)) {
+    const D = forPage(design, p);
+    const targetW = D.mm ? (D.mm[0] / 25.4) * 300 : D.width * 2;
+    const multiplier = Math.max(1, Math.min(2, targetW / D.width));
+    const size = D.mm ? `${D.mm[0]}mm ${D.mm[1]}mm` : `${D.width * 0.75}pt ${D.height * 0.75}pt`;
+    let n = sizes.indexOf(size);
+    if (n < 0) n = sizes.push(size) - 1;
+    imgs.push({ src: await pageToDataURL(design, p, { format: 'jpeg', quality: 0.95, multiplier }), n });
+  }
   const frame = document.createElement('iframe');
   frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
   document.body.appendChild(frame);
-  const size = design.mm ? `${design.mm[0]}mm ${design.mm[1]}mm` : `${design.width * 0.75}pt ${design.height * 0.75}pt`;
   const doc = frame.contentDocument;
   doc.open();
-  doc.write(`<!doctype html><html><head><style>@page{size:${size};margin:0}html,body{margin:0}img{display:block;width:100%;height:100vh;object-fit:contain;page-break-after:always}</style></head><body>${imgs.map((s) => `<img src="${s}">`).join('')}</body></html>`);
+  const pageCSS = sizes.map((sz, n) => `@page s${n}{size:${sz};margin:0}.s${n}{page:s${n}}`).join('');
+  doc.write(`<!doctype html><html><head><style>@page{size:${sizes[0] || 'auto'};margin:0}${pageCSS}html,body{margin:0}img{display:block;width:100%;height:100vh;object-fit:contain;page-break-after:always;break-after:page}</style></head><body>${imgs.map((x) => `<img class="s${x.n}" src="${x.src}">`).join('')}</body></html>`);
   doc.close();
-  await new Promise((r) => setTimeout(r, 400));
+  // print only when every page picture is decoded (a fixed wait printed blank pages for big documents)
+  await Promise.all([...doc.images].map((im) => (im.decode ? im.decode().catch(() => {}) : null)));
+  await new Promise((r) => setTimeout(r, 50));
   frame.contentWindow.focus();
   frame.contentWindow.print();
   setTimeout(() => frame.remove(), 60000);
 }
 
+/**
+ * Picture of a rendered page as an object URL, encoded off the main thread (canvas.toBlob). For previews that
+ * only live in this session: toDataURL encoded synchronously and froze the page while template previews were made.
+ */
+export function canvasObjectURL(sc, { multiplier = 1, format = 'jpeg', quality = 0.82 } = {}) {
+  const el = sc.toCanvasElement(multiplier);
+  return new Promise((resolve, reject) => el.toBlob((b) => (b ? resolve(URL.createObjectURL(b)) : reject(new Error('toBlob'))), `image/${format}`, quality));
+}
+
 /** Small thumbnail data URL for a page. */
 export async function pageThumb(design, pageJSON, width = 240) {
-  return pageToDataURL(design, pageJSON, { format: 'jpeg', multiplier: width / design.width, quality: 0.8 });
+  const { idx } = pageRef(design, pageJSON);
+  const D = forPage(design, idx >= 0 ? design.pages[idx] : null);
+  return pageToDataURL(design, pageJSON, { format: 'jpeg', multiplier: width / D.width, quality: 0.8 });
 }
 
 /** Print-ready PDF: 300 dpi, 3 mm bleed and crop marks. */
-async function exportPrintPDF(design, list, name, onProgress, searchable = true) {
-  const pxPerMM = design.mm ? design.width / design.mm[0] : 96 / 25.4;
-  const tw = design.mm ? design.mm[0] : design.width / pxPerMM;
-  const th = design.mm ? design.mm[1] : design.height / pxPerMM;
+async function exportPrintPDF(design, list, name, onProgress, searchable = true, protect = null) {
   const bleedMM = 3, slugMM = 8;
-  const pw = tw + 2 * (bleedMM + slugMM), ph = th + 2 * (bleedMM + slugMM);
-  const orientation = pw > ph ? 'landscape' : 'portrait';
-  const pdf = new jsPDF({ orientation, unit: 'mm', format: [pw, ph], compress: true });
+  const trim = (D) => {
+    const pxPerMM = D.mm ? D.width / D.mm[0] : 96 / 25.4;
+    const tw = D.mm ? D.mm[0] : D.width / pxPerMM, th = D.mm ? D.mm[1] : D.height / pxPerMM;
+    return { pxPerMM, tw, th, pw: tw + 2 * (bleedMM + slugMM), ph: th + 2 * (bleedMM + slugMM) };
+  };
+  const t0 = trim(forPage(design, list[0]?.page));
+  const pdf = new jsPDF({ orientation: t0.pw > t0.ph ? 'landscape' : 'portrait', unit: 'mm', format: [t0.pw, t0.ph], compress: true });
   if (searchable) await textLayerFont(pdf);
-  const multiplier = Math.max(1, (300 / 25.4) / pxPerMM);
   for (let k = 0; k < list.length; k++) {
     onProgress(k, list.length);
-    if (k > 0) pdf.addPage([pw, ph], orientation);
+    const D = forPage(design, list[k].page);
+    const { pxPerMM, tw, th, pw, ph } = trim(D);
+    const multiplier = Math.max(1, (300 / 25.4) / pxPerMM);
+    if (k > 0) pdf.addPage([pw, ph], pw > ph ? 'landscape' : 'portrait');
     const url = await pageToDataURL(design, list[k].page, { format: 'jpeg', multiplier, quality: 0.95, bleed: Math.round(bleedMM * pxPerMM) });
     pdf.addImage(url, 'JPEG', slugMM, slugMM, tw + 2 * bleedMM, th + 2 * bleedMM, undefined, 'FAST');
-    const f = tw / design.width, o = slugMM + bleedMM;
-    if (searchable) await addTextLayer(pdf, design, list[k].page, f, o, o, 72 / 25.4);
+    const f = tw / D.width, o = slugMM + bleedMM;
+    if (searchable) await addTextLayer(pdf, D, list[k].page, f, o, o, 72 / 25.4);
     for (const l of await pageLinks(design, list[k].page)) pdf.link(o + l.left * f, o + l.top * f, l.width * f, l.height * f, { url: l.url });
     // crop marks at the trim edges, drawn in the slug area
     pdf.setDrawColor(0);
@@ -321,23 +369,24 @@ async function exportPrintPDF(design, list, name, onProgress, searchable = true)
     for (const y of [y0, y1]) { pdf.line(0.5, y, 0.5 + len, y); pdf.line(pw - 0.5 - len, y, pw - 0.5, y); }
   }
   onProgress(list.length, list.length);
-  return downloadBlob(pdf.output('blob'), `${name}-print.pdf`);
+  return savePDF(pdf.output('blob'), `${name}-print.pdf`, protect);
 }
 
 /** Print PDF in CMYK (300 dpi, 3 mm bleed, crop marks). */
-async function exportCmykPDF(design, list, name, onProgress) {
-  const pxPerMM = design.mm ? design.width / design.mm[0] : 96 / 25.4;
-  const tw = design.mm ? design.mm[0] : design.width / pxPerMM;
-  const th = design.mm ? design.mm[1] : design.height / pxPerMM;
-  const multiplier = Math.max(1, (300 / 25.4) / pxPerMM);
+async function exportCmykPDF(design, list, name, onProgress, protect = null) {
   const pages = [];
   for (let k = 0; k < list.length; k++) {
     onProgress(k, list.length);
+    const D = forPage(design, list[k].page);
+    const pxPerMM = D.mm ? D.width / D.mm[0] : 96 / 25.4;
+    const tw = D.mm ? D.mm[0] : D.width / pxPerMM;
+    const th = D.mm ? D.mm[1] : D.height / pxPerMM;
+    const multiplier = Math.max(1, (300 / 25.4) / pxPerMM);
     const sc = await renderPage(design, list[k].page, { forceBg: '#ffffff', bleed: Math.round(3 * pxPerMM) });
     const canvas = sc.toCanvasElement(multiplier);
     sc.dispose();
     pages.push({ canvas, trimW: tw, trimH: th, bleed: 3, slug: 8 });
   }
   onProgress(list.length, list.length);
-  return downloadBlob(buildCmykPdf(pages, design.name), `${name}-print-cmyk.pdf`);
+  return savePDF(buildCmykPdf(pages, design.name), `${name}-print-cmyk.pdf`, protect);
 }

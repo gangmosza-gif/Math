@@ -46,10 +46,14 @@ def main():
         css = get(f'https://fonts.googleapis.com/css2?family={name}{axes}&display=swap').decode('utf-8')
         os.makedirs(os.path.join(OUT, s), exist_ok=True)
         files = []
+        by_lower = {}  # Google file names can differ only by letter case: those clash on Windows / macOS disks
 
         def local(m):
             url = m.group(1)
             fn = os.path.basename(url.split('?')[0])
+            if by_lower.setdefault(fn.lower(), fn) != fn:
+                fn = fn.replace('.woff2', f'-{len(by_lower)}.woff2')
+                by_lower[fn.lower()] = fn
             path = os.path.join(OUT, s, fn)
             if not os.path.exists(path):
                 open(path, 'wb').write(get(url))

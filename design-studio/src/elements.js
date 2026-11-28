@@ -102,7 +102,7 @@ export function elementsViewHTML(gfx, view) {
   }
   const c = gfx.find((x) => 'col:' + x.k === view);
   if (!c) return back('ไม่พบ');
-  return back(c.title, `<small class="hint">${c.items.length} กราฟิก</small>`) + `<div class="el-grid gfx-grid ${c.k === '3d' || c.k === 'hand' ? 'big' : ''}">${c.items.map((it) => gfxTile(c, it)).join('')}</div>
+  return back(c.title, `<small class="hint">${c.items.length} กราฟิก</small>`) + `<div class="el-grid gfx-grid ${['3d', 'hand', 'peeps', 'doodles'].includes(c.k) ? 'big' : ''}">${c.items.map((it) => gfxTile(c, it)).join('')}</div>
     <p class="credit">ที่มา: ${esc(c.credit)}</p>`;
 }
 

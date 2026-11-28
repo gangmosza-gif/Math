@@ -43,9 +43,9 @@ async function step(name, fn) {
 const stage = (n, title) => { group = `${n}. ${title}`; console.log('\n' + group); return n <= STAGE; };
 
 (async () => {
-  const server = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort'], { cwd: ROOT, stdio: 'ignore' });
+  const server = spawn(process.execPath, [path.join(ROOT, 'node_modules/vite/bin/vite.js'), 'preview', '--port', String(PORT), '--strictPort'], { cwd: ROOT, stdio: 'ignore' });
   for (let i = 0; i < 50; i++) { try { await fetch(URL); break; } catch { await wait(200); } }
-  const browser = await chromium.launch({ env: { ...process.env, LANG: 'C.UTF-8', LC_ALL: 'C.UTF-8' } });
+  const browser = await chromium.launch({ ...(process.env.PW_CHANNEL ? { channel: process.env.PW_CHANNEL } : {}), env: { ...process.env, LANG: 'C.UTF-8', LC_ALL: 'C.UTF-8' } });
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
   page = await ctx.newPage();
   page.setDefaultTimeout(15000);
@@ -750,11 +750,14 @@ const stage = (n, title) => { group = `${n}. ${title}`; console.log('\n' + group
       await page.waitForFunction(() => __lai.design.pages.length === 3 && __lai.canvas.getObjects().length === 0);
       await openPanel('templates');
       await page.fill('[data-tpl-search]', 'วัตถุประสงค์');
+      // the search finds the multi-page "ข้อเสนอโครงการ" by its page name; it opens to show its pages
       await page.click('.tpl:not([hidden]) >> nth=0');
+      await page.click('[data-act^="tpl-page:"][title$="· วัตถุประสงค์"]');
       await page.waitForFunction(() => __lai.canvas.getObjects().length > 10, null, { timeout: 20000 });
       const r = await pages();
       const texts = await ev(() => __lai.canvas.getObjects().filter((o) => o.text).map((o) => o.text));
       assert(r.n === 3 && texts.some((t) => t.includes('วัตถุประสงค์')), JSON.stringify({ r, texts: texts.slice(0, 3) }));
+      await page.click('[data-act="tpl-back"]');
       await page.fill('[data-tpl-search]', '');
       return `${texts.length} ข้อความ`;
     });
@@ -961,6 +964,10 @@ const stage = (n, title) => { group = `${n}. ${title}`; console.log('\n' + group
         };
       });
       await page.click('[data-act="print"]');
+      // the design is checked first: with warnings a dialog asks — the user prints anyway
+      await page.waitForFunction(() => window.__print || document.querySelector('.modal [data-print-anyway]'), null, { timeout: 60000 });
+      const warned = await page.evaluate(() => document.querySelector('.modal [data-preflight]')?.innerText.replace(/\s+/g, ' ') || '');
+      if (warned) { console.log(`      (ตรวจงานก่อนพิมพ์: ${warned})`); await page.click('.modal [data-print-anyway]'); }
       await page.waitForFunction(() => window.__print, null, { timeout: 60000 });
       const r = await page.evaluate(() => window.__print);
       assert(r.n === 2 && r.ok, JSON.stringify(r));

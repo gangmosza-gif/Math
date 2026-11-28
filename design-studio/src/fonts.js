@@ -119,6 +119,12 @@ export function fontsInJSON(json) {
   const walk = (o) => {
     if (!o) return;
     if (o.fontFamily) out.add(o.fontFamily);
+    // fonts set on part of a text (selected characters): Fabric 6 saves [{ start, end, style }],
+    // older saves { line: { char: style } }
+    if (Array.isArray(o.styles)) o.styles.forEach((s) => s?.style?.fontFamily && out.add(s.style.fontFamily));
+    else if (o.styles && typeof o.styles === 'object') {
+      for (const line of Object.values(o.styles)) for (const ch of Object.values(line || {})) if (ch?.fontFamily) out.add(ch.fontFamily);
+    }
     (o.objects || []).forEach(walk);
     if (o.clipPath) walk(o.clipPath); // text frames clip a picture with text
   };

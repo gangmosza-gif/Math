@@ -19,10 +19,12 @@ export const rulers = {
   },
 
   toggleRulers(force) {
+    // the rulers take room from the workspace: a page that was fitted to the screen is fitted again (else it is cut off)
+    const wasFit = this.canvas && Math.abs(this.zoom - this.fitZoomValue()) < 0.005;
     this.showRulers = force ?? !this.showRulers;
     this.$('[data-ws-area]').classList.toggle('rulers', this.showRulers);
     try { localStorage.setItem('lai-rulers', this.showRulers ? '1' : '0'); } catch { /* ignore */ }
-    requestAnimationFrame(() => this.drawRulers());
+    requestAnimationFrame(() => { if (wasFit) this.fitZoom(); else this.drawRulers(); });
   },
 
   toggleBleed() {
@@ -170,7 +172,7 @@ export const rulers = {
   },
 
   bleedPx() {
-    const pxPerMM = this.design.mm ? this.W / this.design.mm[0] : 96 / 25.4;
+    const pxPerMM = this.MM ? this.W / this.MM[0] : 96 / 25.4;
     return 3 * pxPerMM;
   },
 };

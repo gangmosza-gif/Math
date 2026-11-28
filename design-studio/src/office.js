@@ -4,6 +4,7 @@
 import { Point } from 'fabric';
 import { renderPage, pageRef } from './export.js';
 import { hasDoc, docSettings, docDecorations } from './docsetup.js';
+import { forPage, pageDims } from './pagesize.js';
 
 const isText = (o) => o && (o.type === 'textbox' || o.type === 'itext' || o.type === 'text');
 import { seriesOf, niceScale } from './charts.js';
@@ -177,6 +178,8 @@ export async function pageModel(design, pageArg, mode = 'pptx') {
   // Word gets header/footer/page numbers/watermark/border as real Word features (added in buildDocx);
   // PowerPoint has no headers, so they come in as ordinary editable text on each slide
   const sc = await renderPage(design, pageArg, { deco: mode === 'pptx' });
+  const { idx: pageIdx } = pageRef(design, pageArg);
+  design = forPage(design, pageIdx >= 0 ? design.pages[pageIdx] : null); // pages can have their own size
   const U = Math.min(design.width, design.height);
   const items = [];
   try {
@@ -280,6 +283,7 @@ const firstLineShift = (it, fontPx, app) => {
 export async function buildPptx(design, pages, onProgress = () => {}) {
   const { default: PptxGenJS } = await import('pptxgenjs');
   const pptx = new PptxGenJS();
+  design = forPage(design, pages[0]); // PowerPoint has one slide size for the whole file
   let ipp = inchPerPx(design);
   const maxIn = Math.max(design.width, design.height) * ipp;
   if (maxIn > 56) ipp *= 56 / maxIn; // PowerPoint's largest slide is 56 in
@@ -345,6 +349,20 @@ export async function buildPptx(design, pages, onProgress = () => {}) {
   for (let n = 0; n < pages.length; n++) {
     onProgress(n, pages.length);
     const pg = pages[n];
+    const pd = pageDims(design, pg);
+    if (pd.width !== design.width || pd.height !== design.height) {
+      // a page of another size (e.g. landscape in a portrait deck): the whole page as a picture, fitted and centred
+      const sc = await renderPage(design, pg, { forceBg: '#ffffff' });
+      const url = sc.toDataURL({ format: 'png', multiplier: Math.min(2, 2400 / Math.max(pd.width, pd.height)), enableRetinaScaling: false });
+      sc.dispose();
+      const f = Math.min(design.width / pd.width, design.height / pd.height);
+      const w = pd.width * f, h = pd.height * f;
+      const slide = pptx.addSlide();
+      slide.background = { color: 'FFFFFF' };
+      slide.addImage({ data: b64(url), x: I((design.width - w) / 2), y: I((design.height - h) / 2), w: I(w), h: I(h), altText: `หน้า ${n + 1}` });
+      if (pg.notes) slide.addNotes(pg.notes);
+      continue;
+    }
     const model = await pageModel(design, pg, 'pptx');
     const slide = pptx.addSlide();
     if (model.bg.color) slide.background = { color: model.bg.color.hex };
@@ -672,7 +690,7 @@ export async function buildDocx(design, pages, onProgress = () => {}, { mode = '
 
   /** A page as flowing content. Pictures that sit behind text stay floating behind it (decoration). */
   const flowPage = (model, anchors, nextZ, n) => {
-    const W = design.width, H = design.height;
+    const { width: W, height: H } = pageDims(design, pages[n]); // this page's own size
     const area = (a) => a.w * a.h;
     const inter = (a, b) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
     const isTextish = (t) => t.kind === 'text' || t.kind === 'table';
@@ -765,6 +783,7 @@ export async function buildDocx(design, pages, onProgress = () => {}, { mode = '
   for (let n = 0; n < pages.length; n++) {
     onProgress(n, pages.length);
     const model = await pageModel(design, pages[n], 'docx');
+    const PD = forPage(design, pages[n]); // Word sections can differ in size: landscape pages stay landscape
     const anchors = [];
     const flow = [];
     let z = 1;
@@ -781,7 +800,7 @@ export async function buildDocx(design, pages, onProgress = () => {}, { mode = '
       g.fillRect(0, 0, 16, 16);
       bgURL = c.toDataURL('image/png');
     }
-    if (!whitePage) anchors.push(new D.ImageRun({ type: 'png', data: dataOf(bgURL), transformation: { width: P96(design.width), height: P96(design.height) }, floating: floating(0, 0, z++), altText: { name: 'พื้นหลัง', description: 'พื้นหลังของหน้า', title: 'พื้นหลัง' } }));
+    if (!whitePage) anchors.push(new D.ImageRun({ type: 'png', data: dataOf(bgURL), transformation: { width: P96(PD.width), height: P96(PD.height) }, floating: floating(0, 0, z++), altText: { name: 'พื้นหลัง', description: 'พื้นหลังของหน้า', title: 'พื้นหลัง' } }));
     // Word keeps text frames and tables in one "text layer": a picture goes behind it unless it must cover
     // a text/table that sits below it in the design, in which case it floats in front of the text.
     const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
@@ -807,7 +826,7 @@ export async function buildDocx(design, pages, onProgress = () => {}, { mode = '
         type: n === 0 ? undefined : D.SectionType.NEXT_PAGE,
         // explicit width/height (docx would swap them again for LANDSCAPE)
         page: {
-          size: { width: TW(design.width), height: TW(design.height) },
+          size: { width: TW(PD.width), height: TW(PD.height) },
           // real margins so text typed later in Word starts inside the page (the design itself is positioned absolutely)
           margin: { ...(mode === 'flow' ? flowMargins[n] : bodyMargins), header: doc ? MMTW(doc.edge) : 0, footer: doc ? MMTW(doc.edge) : 0, gutter: 0 },
           ...(pageBorders ? { borders: pageBorders } : {}),

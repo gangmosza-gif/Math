@@ -128,6 +128,13 @@ async function exportAs(fmt, opts = {}) {
   if (opts.editable === false) await page.uncheck('[data-editable]');
   if (opts.searchable === false) await page.uncheck('[data-searchable]');
   if (opts.docxMode) await page.selectOption('[data-docxmode]', opts.docxMode);
+  if (opts.password) {
+    await page.check('[data-protect]');
+    await page.fill('[data-pw]', opts.password);
+    await page.fill('[data-pw2]', opts.password2 ?? opts.password);
+    if (opts.allowPrint === false) await page.uncheck('[data-pw-print]');
+    if (opts.allowCopy) await page.check('[data-pw-copy]');
+  }
   if (opts.pages) {
     await page.selectOption('[data-pages-sel]', opts.pages === 'cur' ? 'cur' : 'custom');
     if (opts.pages !== 'cur') await page.fill('[data-pages-custom]', opts.pages);
@@ -161,12 +168,12 @@ function meanDiff(a, b) {
 
 // ---------------------------------------------------------------- main
 (async () => {
-  const server = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort'], { cwd: ROOT, stdio: 'ignore' });
+  const server = spawn(process.execPath, [path.join(ROOT, 'node_modules/vite/bin/vite.js'), 'preview', '--port', String(PORT), '--strictPort'], { cwd: ROOT, stdio: 'ignore' });
   for (let i = 0; i < 50; i++) {
     try { await fetch(URL); break; } catch { await new Promise((r) => setTimeout(r, 200)); }
   }
   const proxy = process.env.HTTPS_PROXY || process.env.https_proxy;
-  browser = await chromium.launch({ env: { ...process.env, LANG: 'C.UTF-8', LC_ALL: 'C.UTF-8' }, ...(proxy ? { proxy: { server: proxy, bypass: 'localhost,127.0.0.1' } } : {}) });
+  browser = await chromium.launch({ ...(process.env.PW_CHANNEL ? { channel: process.env.PW_CHANNEL } : {}), env: { ...process.env, LANG: 'C.UTF-8', LC_ALL: 'C.UTF-8' }, ...(proxy ? { proxy: { server: proxy, bypass: 'localhost,127.0.0.1' } } : {}) });
   ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, ignoreHTTPSErrors: true, acceptDownloads: true });
   page = await ctx.newPage();
   // our own illustration library (public/illustrations/manifest.json) – a small fake one for the tests
@@ -217,6 +224,80 @@ function meanDiff(a, b) {
     await wait(300);
     const d = await ev(() => [__lai.W, __lai.H]);
     assert(d[0] === 800 && d[1] === 600, `size ${d}`);
+    await page.click('[data-act="home"]');
+    await page.waitForSelector('.design-card');
+  });
+  await step('กำหนดขนาดเองเป็น มม./ซม. และล็อกอัตราส่วน: ได้ขนาดกระดาษจริง', async () => {
+    await page.click('.preset[data-act="custom"]');
+    await page.selectOption('.modal [data-unit]', 'mm');
+    let v = await ev(() => [document.querySelector('.modal [data-w]').value, document.querySelector('.modal [data-h]').value].join());
+    assert(v === '182.9,182.9', `px→mm ${v}`);
+    await page.fill('.modal [data-w]', '210');
+    await page.fill('.modal [data-h]', '297');
+    await page.click('.modal [data-lock]');
+    await page.fill('.modal [data-w]', '105');
+    v = await ev(() => document.querySelector('.modal [data-h]').value);
+    assert(v === '148.5', `lock h=${v}`);
+    await page.selectOption('.modal [data-unit]', 'cm');
+    v = await ev(() => [document.querySelector('.modal [data-w]').value, document.querySelector('.modal [data-h]').value].join());
+    assert(v === '10.5,14.85', `mm→cm ${v}`);
+    await page.fill('.modal [data-w]', '500');
+    await page.click('.modal [data-go]');
+    const msg = await page.waitForSelector('.toast.error:has-text("ซม.")', { timeout: 3000 }).then((e) => e.textContent()).catch(() => 'none');
+    assert(/0\.27 – 135\.47 ซม\./.test(msg) && (await page.$('.modal')), `range msg ${msg}`);
+    await page.fill('.modal [data-w]', '10.5');
+    await page.fill('.modal [data-h]', '14.85');
+    await page.click('.modal [data-go]');
+    await page.waitForSelector('.canvas-container');
+    await wait(300);
+    const r = await ev(() => [__lai.W, __lai.H, __lai.design.mm.join('x')].join());
+    assert(r === '620,877,105x148.5', `mm design ${r}`);
+    await page.click('[data-act="resize"]');
+    v = await ev(() => [document.querySelector('.modal [data-unit]').value, document.querySelector('.modal [data-w]').value].join());
+    assert(v === 'mm,105', `resize prefill ${v}`);
+    await page.fill('.modal [data-w]', '210');
+    await page.fill('.modal [data-h]', '297');
+    await page.uncheck('.modal [data-scale]');
+    await page.click('.modal [data-go]');
+    await wait(800);
+    const a4 = await ev(() => [__lai.W, __lai.H, __lai.design.mm.join('x')].join());
+    assert(a4 === '1240,1754,210x297', `resize A4 ${a4}`);
+    await page.click('[data-act="home"]');
+    await page.waitForSelector('.design-card');
+  });
+  await step('ตั้งชื่องานอัตโนมัติจากหัวข้อในหน้าแรก (แบบ Canva) จนกว่าจะตั้งชื่อเอง · ข้อความตัวอย่างไม่นับ · งานเก่าไม่ถูกเปลี่ยนชื่อ', async () => {
+    await page.click('.preset[data-preset="0"]');
+    await page.waitForSelector('.canvas-container');
+    await page.waitForFunction(() => window.__lai && __lai.canvas);
+    await wait(300);
+    const name0 = await ev(() => [__lai.design.name, __lai.design.nameAuto].join());
+    assert(/,true$/.test(name0), `new design ${name0}`);
+    const nm = () => ev(() => [__lai.design.name, document.querySelector('[data-name]').value].join('|'));
+    // a sample text does not name the design
+    await ev(async () => { await __lai.addText('heading'); __lai.canvas.discardActiveObject(); __lai.commit(); });
+    assert((await nm()).split('|')[0] === name0.split(',')[0], `sample text named it: ${await nm()}`);
+    // the biggest text on page 1 names it (also shown in the name box)
+    await ev(async () => {
+      const L = __lai;
+      L.canvas.getObjects()[0].set('text', 'แผนกลยุทธ์สาขา\n2570'); L.commit();
+      const b = await L.addText('body'); b.set('text', 'รายละเอียดยาวกว่าหัวข้อแต่ตัวเล็กกว่ามากเพื่อทดสอบว่าเลือกข้อความที่ใหญ่ที่สุด'); L.canvas.discardActiveObject(); L.commit();
+    });
+    assert((await nm()) === 'แผนกลยุทธ์สาขา 2570|แผนกลยุทธ์สาขา 2570', `auto name ${await nm()}`);
+    // text on another page does not rename it
+    await ev(async () => { const L = __lai; await L.addPage(); const t = await L.addText('heading'); t.set({ text: 'หน้าที่สอง', fontSize: 200 }); L.commit(); await L.gotoPage(0); });
+    assert((await nm()).startsWith('แผนกลยุทธ์สาขา 2570|'), `page 2 renamed ${await nm()}`);
+    // once the user names it, it keeps that name
+    await page.fill('[data-name]', 'ชื่อที่ตั้งเอง');
+    await page.press('[data-name]', 'Enter');
+    await ev(() => { __lai.canvas.getObjects()[0].set('text', 'หัวข้อใหม่'); __lai.commit(); });
+    assert((await nm()) === 'ชื่อที่ตั้งเอง|ชื่อที่ตั้งเอง', `renamed by hand ${await nm()}`);
+    await ev(() => __lai.saveNow());
+    await reloadEditor();
+    assert((await ev(() => [__lai.design.name, __lai.design.nameAuto].join())) === 'ชื่อที่ตั้งเอง,false', 'after reload');
+    // an older design (saved before this feature, no flag) is never renamed
+    await ev(() => { delete __lai.design.nameAuto; __lai.design.name = 'งานเก่า'; __lai.canvas.getObjects()[0].set('text', 'อีกหัวข้อ'); __lai.commit(); });
+    assert((await nm()).startsWith('งานเก่า'), `old design renamed ${await nm()}`);
+    await ev(() => __lai.saveNow());
     await page.click('[data-act="home"]');
     await page.waitForSelector('.design-card');
   });
@@ -372,12 +453,12 @@ function meanDiff(a, b) {
     }, FONTS);
     assert(!bad.length, bad.slice(0, 6).join(' | '));
   });
-  await step('หมวด "พรีเซนต์มืออาชีพ": 17 สไลด์ (การเงิน ผลิตภัณฑ์ การตลาด + ชุดข้อเสนอโครงการ / Mind Map / การ์ตูนย้อนยุค / แนะนำบริษัท) อยู่หน้าสุด มีภาพตัวอย่าง และแก้ไขได้', async () => {
-    const first = await page.$$eval('.tpl', (e) => e.slice(0, 17).map((x) => x.dataset.cat));
+  await step('หมวด "พรีเซนต์มืออาชีพ": 7 เทมเพลต (การเงิน ผลิตภัณฑ์ การตลาด + ชุดหลายหน้า ข้อเสนอโครงการ 4 / Mind Map 2 / การ์ตูนย้อนยุค 4 / แนะนำบริษัท 4) อยู่หน้าสุด มีภาพตัวอย่าง และแก้ไขได้', async () => {
+    const first = await page.$$eval('.tpl', (e) => e.slice(0, 7).map((x) => x.dataset.cat));
     assert(first.every((c) => c === 'พรีเซนต์มืออาชีพ'), 'pro first ' + first);
     await page.click('[data-tpl-cats] [data-cat="พรีเซนต์มืออาชีพ"]');
-    const vis = await page.$$eval('.tpl', (e) => e.filter((x) => !x.hidden).map((x) => x.title));
-    assert(vis.length === 17 && ['ข้อเสนอโครงการ', 'Mind Map', 'การ์ตูนย้อนยุค', 'แนะนำบริษัท'].every((k) => vis.some((t) => t.includes(k))), 'pro ' + vis);
+    const vis = await page.$$eval('.tpl', (e) => e.filter((x) => !x.hidden).map((x) => x.title + '|' + (x.querySelector('.tpl-badge')?.textContent || '')));
+    assert(vis.length === 7 && [['ข้อเสนอโครงการ', '4 หน้า'], ['Mind Map', '2 หน้า'], ['การ์ตูนย้อนยุค', '4 หน้า'], ['แนะนำบริษัท', '4 หน้า']].every(([k, b]) => vis.some((t) => t.startsWith(k) && t.endsWith('|' + b))), 'pro ' + vis);
     await page.waitForFunction(() => [...document.querySelectorAll('.tpl:not([hidden]) [data-tpl-img]')].slice(0, 6).every((e) => e.dataset.ready), null, { timeout: 60000 });
     const r = await ev(async (act) => {
       const L = __lai, keep = L.design.pages.map((p) => ({ ...p })), cur = L.cur;
@@ -393,6 +474,27 @@ function meanDiff(a, b) {
     assert(r.n > 30 && r.texts.includes('฿128.4M') && r.charts === 1 && r.editable, JSON.stringify(r).slice(0, 200));
     await page.click('[data-tpl-cats] [data-cat="ทั้งหมด"]');
     return `${r.n} ชิ้น, ข้อความ ${r.texts.length}`;
+  });
+  await step('เทมเพลตหลายหน้า: คลิก "ข้อเสนอโครงการ" เปิดดูทั้ง 4 หน้าในชุด → "ใช้ทั้ง 4 หน้า" ได้ 4 หน้าเรียงตามลำดับ (ปก → วัตถุประสงค์ → แผนงาน → ขอบคุณ) · คลิกหน้าเดียวเพิ่มแค่หน้านั้น', async () => {
+    const keep = await ev(async () => { const L = __lai, k = { pages: L.design.pages.map((p) => ({ ...p })), cur: L.cur }; window.__keepDeck = k; L.design.pages = [{ id: 'd0', json: JSON.stringify({ objects: [], background: '#fff' }) }]; await L.loadPage(0); L.renderPages(); return L.design.pages.length; });
+    await page.click('.tpl[title^="ข้อเสนอโครงการ ·"]');
+    await page.waitForSelector('[data-act^="tpl-all:"]');
+    const pages = await page.$$eval('[data-act^="tpl-page:"]', (e) => e.map((x) => x.querySelector('span').textContent.trim()));
+    assert(pages.join('|') === '1. หน้าปก|2. วัตถุประสงค์|3. แผนงานและระยะเวลา|4. ขอบคุณและติดต่อ', 'pages ' + pages);
+    await page.click('[data-act^="tpl-all:"]');
+    await page.waitForFunction(() => __lai.design.pages.length === 4, null, { timeout: 30000 });
+    const heads = await ev(() => __lai.design.pages.map((p) => JSON.parse(p.json).objects.filter((o) => o.text).map((o) => o.text).join(' ')));
+    assert(heads[0].includes('ข้อเสนอโครงการ') && heads[1].includes('วัตถุประสงค์') && heads[2].includes('แผนงาน') && heads[3].includes('ขอบคุณ'), heads.map((h) => h.slice(0, 30)).join(' / '));
+    await page.waitForFunction(() => document.querySelectorAll('[data-pages] .page-thumb').length === 4);
+    // one page of the deck: only that page is added, after the current one
+    await page.click('[data-act$=":2"][data-act^="tpl-page:"]');
+    await page.waitForFunction(() => __lai.design.pages.length === 5, null, { timeout: 20000 });
+    const one = await ev(() => __lai.canvas.getObjects().filter((o) => o.text).map((o) => o.text).join(' '));
+    assert(one.includes('แผนงาน'), one.slice(0, 60));
+    await page.click('[data-act="tpl-back"]');
+    await page.waitForSelector('[data-tpl-search]');
+    await ev(async () => { const L = __lai, k = window.__keepDeck; L.design.pages = k.pages; await L.loadPage(k.cur, { fit: true }); L.renderPages(); });
+    return `${keep} → 4 หน้า + 1 หน้าเดี่ยว`;
   });
   await step('ลบหน้าที่เกินจนเหลือ 1 หน้า', async () => {
     for (let i = 0; i < 13; i++) { await page.click('[data-act="page-del"]'); await wait(120); }
@@ -1086,6 +1188,50 @@ function meanDiff(a, b) {
     await page.click('.up-del >> nth=0', { force: true });
     await wait(300);
     assert((await page.$$eval('.up', (e) => e.length)) === u0 - 1, 'delete upload');
+  });
+  await step('อัปโหลดทั้งโฟลเดอร์: เฉพาะไฟล์รูป (รวมโฟลเดอร์ย่อย) มีแถบความคืบหน้า กรองตามโฟลเดอร์ได้ แผงใช้ภาพย่อเล็ก · รูปแบบเก่ายังใช้ได้', async () => {
+    const dir = path.join(OUT, 'folder-test', 'งานสาขา');
+    fs.rmSync(path.join(OUT, 'folder-test'), { recursive: true, force: true });
+    fs.mkdirSync(path.join(dir, 'ย่อย'), { recursive: true });
+    for (let i = 1; i <= 4; i++) makePNG(300, 200, path.join(dir, `a${i}.png`));
+    makePNG(200, 300, path.join(dir, 'ย่อย', 'b1.png'));
+    fs.writeFileSync(path.join(dir, 'note.txt'), 'ไม่ใช่รูป');
+    const keepPage = await ev(() => { __lai.flushText(); return __lai.serialize(); });
+    await clearPage();
+    await panel('uploads');
+    const all0 = await page.$$eval('.up', (e) => e.length);
+    await page.setInputFiles('[data-folder-upload]', dir);
+    await page.waitForSelector('.toast:has-text("อัปโหลด 5 รูปจากโฟลเดอร์")', { timeout: 30000 });
+    assert(await page.$('.toast:has-text("ข้ามไฟล์ที่ไม่ใช่รูป 1 ไฟล์")'), 'skipped file not reported');
+    assert(!(await page.$('.up-progress')), 'progress bar left on screen');
+    // the folder is chosen after the upload; "all" shows the older uploads too
+    assert(await page.$('[data-up-folder="งานสาขา"].on'), 'folder chip not selected');
+    assert((await page.$$eval('.up', (e) => e.length)) === 5, 'folder filter count');
+    const thumbs = await page.$$eval('.up-grid img', (e) => e.map((i) => i.getAttribute('src')));
+    assert(thumbs.every((u) => /^data:image\/webp/.test(u) && u.length < 30000), `thumbnails ${thumbs.map((u) => u.slice(0, 20) + ' ' + u.length)}`);
+    await page.click('[data-up-folder=""]');
+    assert((await page.$$eval('.up', (e) => e.length)) === all0 + 5, 'all uploads');
+    // a picture from the folder goes on the page at its real size (not the thumbnail)
+    await page.click('[data-up-folder="งานสาขา"]');
+    const n0 = await objCount();
+    await page.click('.up-img >> nth=0');
+    await page.waitForFunction((n) => __lai.canvas.getObjects().length === n + 1, n0);
+    const sz = await ev(() => { const o = __lai.canvas.getActiveObject(); return [o.width, o.height].join('x'); });
+    assert(sz === '300x200' || sz === '200x300', `added size ${sz}`);
+    // an upload saved the old way (picture in "url") still shows and can be added
+    await ev(async () => {
+      const c = document.createElement('canvas'); c.width = 120; c.height = 80; c.getContext('2d').fillRect(0, 0, 120, 80);
+      const db = await new Promise((r) => { const q = indexedDB.open('lai-studio'); q.onsuccess = () => r(q.result); });
+      await new Promise((r) => { const tx = db.transaction('uploads', 'readwrite'); tx.objectStore('uploads').put({ id: 'oldstyle1', url: c.toDataURL(), name: 'old.png', createdAt: Date.now() + 1000 }); tx.oncomplete = r; });
+      db.close();
+      __lai._upFolder = null; __lai.renderPanel();
+    });
+    await page.waitForSelector('[data-act="up-add:oldstyle1"]');
+    await page.click('[data-act="up-add:oldstyle1"]');
+    await page.waitForFunction(() => __lai.canvas.getActiveObject()?.width === 120);
+    // the following steps work on the page as it was
+    await ev(async (j) => { __lai.design.pages[__lai.cur].json = j; await __lai.loadPage(__lai.cur); __lai.commit(); }, keepPage);
+    await wait(300);
   });
   await step('ปรับแต่งรูป: ฟิลเตอร์ 6 แบบ + สไลเดอร์ + ขาวดำ/ซีเปีย/กลับสี', async () => {
     await selectIndex(0);
@@ -2511,6 +2657,303 @@ function meanDiff(a, b) {
     const after = await ev(() => [__lai.design.pages.length, __lai.canvas.getObjects().length, __lai.design.name]);
     assert(after[0] === before[0] && after[1] === before[1] && after[2] === 'งานทดสอบระบบ', `${before} vs ${after}`);
   });
+  await step('เมนูหน้า: ล็อกทั้งหน้า (แก้/ลบ/เพิ่มไม่ได้ อยู่หลังรีโหลด ปลดล็อกได้) · คัดลอก/วางสไตล์หน้า · ดาวน์โหลดหน้านี้', async () => {
+    const pageMenu = async (i, m) => {
+      await page.click(`.page-thumb[data-page="${i}"]`, { button: 'right' });
+      await page.click(`.popover [data-m="${m}"]`);
+      await wait(400);
+    };
+    await ev(() => __lai.gotoPage(0));
+    await wait(400);
+    await ev(() => { if (!__lai.canvas.getObjects().length) { __lai.addText('heading'); } __lai.canvas.discardActiveObject(); __lai.commit(); });
+    const n0 = await ev(() => __lai.canvas.getObjects().length);
+    await pageMenu(0, 'page-lock');
+    let r = await ev(() => [!!__lai.design.pages[0].locked, document.querySelector('.page-thumb[data-page="0"]').textContent.includes('🔒'), /หน้านี้ล็อกอยู่/.test(document.querySelector('[data-ctx]').textContent), __lai.canvas.getObjects().every((o) => !o.selectable && !o.evented)].join());
+    assert(r === 'true,true,true,true', `locked state ${r}`);
+    const pt = await screenPoint(0);
+    await page.mouse.click(pt.x, pt.y);
+    await page.keyboard.press('Delete');
+    await page.keyboard.press('Control+a');
+    await ev(() => { __lai.addText('heading'); __lai.setBackground('#ff0000'); });
+    await wait(200);
+    r = await ev(() => [__lai.canvas.getActiveObject() ? 'sel' : 'none', __lai.canvas.getObjects().length, __lai.canvas.backgroundColor === '#ff0000'].join());
+    assert(r === `none,${n0},false`, `locked page changed ${r}`);
+    assert(await page.$('.toast.error:has-text("ล็อกอยู่")'), 'no locked toast');
+    await ev(() => __lai.saveNow());
+    await reloadEditor();
+    r = await ev(() => [!!__lai.design.pages[0].locked, __lai.canvas.getObjects().every((o) => !o.selectable)].join());
+    assert(r === 'true,true', `after reload ${r}`);
+    await page.keyboard.press('Alt+Shift+L');
+    await wait(300);
+    r = await ev(() => [!!__lai.design.pages[0].locked, __lai.canvas.getObjects().every((o) => o.selectable && o.evented)].join());
+    assert(r === 'false,true', `unlock ${r}`);
+    const pt2 = await screenPoint(0);
+    await page.mouse.click(pt2.x, pt2.y);
+    assert(await active(), 'cannot select after unlock');
+    await ev(() => __lai.canvas.discardActiveObject());
+    await page.keyboard.press('Control+z');
+    await wait(400);
+    assert(await ev(() => !!__lai.design.pages[0].locked), 'undo should relock');
+    await page.keyboard.press('Control+y');
+    await wait(400);
+    assert(await ev(() => !__lai.design.pages[0].locked), 'redo should unlock');
+    // page style = background, pasted on one page or all pages (locked pages are skipped)
+    await ev(() => __lai.setBackground('#123456'));
+    await pageMenu(0, 'page-style-copy');
+    await pageMenu(1, 'page-style-paste');
+    assert((await ev(() => [__lai.cur, __lai.canvas.backgroundColor].join())) === '1,#123456', 'paste style');
+    await pageMenu(2, 'page-lock');
+    await ev(() => __lai.gotoPage(0));
+    await wait(300);
+    await ev(() => __lai.setBackground('#abcdef'));
+    await pageMenu(0, 'page-style-copy');
+    await pageMenu(0, 'page-style-all');
+    r = await ev(() => __lai.design.pages.map((p) => JSON.parse(p.json).background).join());
+    assert(/^#abcdef,#abcdef,(?!#abcdef)/.test(r), `paste all ${r}`);
+    assert(await page.$('.toast:has-text("ข้ามหน้าที่ล็อก 1 หน้า")'), 'skip toast');
+    await pageMenu(2, 'page-lock');
+    assert(await ev(() => !__lai.design.pages[2].locked), 'page 3 unlock');
+    // download only this page
+    await pageMenu(1, 'page-download');
+    r = await ev(() => [!!document.querySelector('.modal .fmt-grid'), document.querySelector('.modal [data-pages-sel]').value].join());
+    assert(r === 'true,cur', `download dialog ${r}`);
+    await page.keyboard.press('Escape');
+    await ev(() => __lai.gotoPage(0));
+    await wait(300);
+  });
+  await step('หน้าแนวตั้ง+แนวนอนในงานเดียว: ขนาดรายหน้า สลับแนว หน้าใหม่ได้ขนาดเดียวกัน อยู่หลังรีโหลด · PDF/PNG ขนาดตามหน้า · PowerPoint ใส่เป็นภาพพอดีสไลด์', async () => {
+    const pageMenu = async (i, m) => {
+      await page.click(`.page-thumb[data-page="${i}"]`, { button: 'right' });
+      await page.click(`.popover [data-m="${m}"]`);
+      await wait(400);
+    };
+    const saved = await ev(() => { __lai.flushText(); __lai.design.pages[__lai.cur].json = __lai.serialize(); return JSON.stringify({ pages: __lai.design.pages, w: __lai.design.width, h: __lai.design.height, mm: __lai.design.mm || null }); });
+    const D0 = await ev(() => [__lai.design.width, __lai.design.height].join('x'));
+    // page 2 → A4 landscape in mm, the other pages keep the design size
+    await pageMenu(1, 'page-size');
+    await page.selectOption('.modal [data-unit]', 'mm');
+    await page.fill('.modal [data-w]', '297');
+    await page.fill('.modal [data-h]', '210');
+    await page.click('.modal [data-go]');
+    await wait(800);
+    const dims = () => ev(() => __lai.design.pages.map((p) => (p.width ? `${p.width}x${p.height}${p.mm ? '@' + p.mm.join('x') : ''}` : '-')).join(','));
+    let r = await ev(() => [__lai.cur, __lai.W, __lai.H, __lai.design.width + 'x' + __lai.design.height].join());
+    assert(r === `1,1754,1240,${D0}`, `page size ${r}`);
+    assert((await dims()) === '-,1754x1240@297x210,-', `dims ${await dims()}`);
+    // thumbnails show each page's own shape
+    const tw = await ev(() => [...document.querySelectorAll('.page-thumb')].slice(0, 2).map((b) => b.offsetWidth / b.offsetHeight));
+    assert(tw[1] > 1.35 && Math.abs(tw[0] - 1) < 0.1, `thumb shapes ${tw}`);
+    // portrait ↔ landscape for this page only
+    await pageMenu(1, 'page-orient');
+    assert((await dims()) === '-,1240x1754@210x297,-', `orient ${await dims()}`);
+    await pageMenu(1, 'page-orient');
+    assert((await dims()) === '-,1754x1240@297x210,-', `orient back ${await dims()}`);
+    // a page added after it takes its size; undo removes it again
+    await ev(() => __lai.addPage());
+    await wait(400);
+    assert((await dims()) === '-,1754x1240@297x210,1754x1240@297x210,-', `inherit ${await dims()}`);
+    await page.keyboard.press('Control+z');
+    await wait(500);
+    assert((await dims()) === '-,1754x1240@297x210,-', `undo add ${await dims()}`);
+    // switching pages fits the page of the other size on screen
+    await ev(() => __lai.gotoPage(0));
+    await wait(400);
+    r = await ev(() => { const ws = document.querySelector('[data-ws]').getBoundingClientRect(); return __lai.W * __lai.zoom <= ws.width && __lai.H * __lai.zoom <= ws.height; });
+    assert(r, 'page 1 not fitted after switching');
+    await ev(() => __lai.saveNow());
+    await reloadEditor();
+    assert((await dims()) === '-,1754x1240@297x210,-', `after reload ${await dims()}`);
+    // PDF: every page its own size and orientation
+    const pdf = (await exportAs('pdf')).toString('latin1');
+    const boxes = [...pdf.matchAll(/\/MediaBox\s*\[([^\]]+)\]/g)].map((m) => { const n = m[1].trim().split(/\s+/).map(Number); return `${Math.round((n[2] - n[0]) / 72 * 25.4)}x${Math.round((n[3] - n[1]) / 72 * 25.4)}`; });
+    const sq = Math.round((1000 * 0.75) / 72 * 25.4);
+    assert(boxes.slice(0, 3).join() === `${sq}x${sq},297x210,${sq}x${sq}`, `pdf pages ${boxes}`);
+    // PNG of the landscape page has its pixel size
+    await ev(() => __lai.gotoPage(1));
+    await wait(300);
+    const png = await exportAs('png', { pages: 'cur' });
+    assert(pngSize(png).join() === '1754,1240', `png ${pngSize(png)}`);
+    // PowerPoint: 3 slides, the page of another size is one fitted picture
+    await ev(() => __lai.gotoPage(0));
+    await wait(300);
+    await page.click('[data-act="export"]');
+    await page.click('.fmt:has(input[value="pptx"])');
+    assert(/หน้าหลายขนาด/.test(await ev(() => document.querySelector('[data-ex-hint]').textContent)), 'no mixed-size pptx hint');
+    await page.keyboard.press('Escape');
+    const z = await JSZip.loadAsync(await exportAs('pptx'));
+    const slides = Object.keys(z.files).filter((f) => /^ppt\/slides\/slide\d+\.xml$/.test(f));
+    const s2 = await z.file('ppt/slides/slide2.xml').async('string');
+    assert(slides.length === 3 && (s2.match(/<p:pic>/g) || []).length === 1 && !/<a:t>/.test(s2), `pptx ${slides.length} ${s2.length}`);
+    // Word: one section per page, the landscape page is a landscape section
+    const dz = await JSZip.loadAsync(await exportAs('docx', { docxMode: 'layout' }));
+    const sz = [...(await dz.file('word/document.xml').async('string')).matchAll(/<w:pgSz[^>]*w:w="(\d+)"[^>]*w:h="(\d+)"/g)].map((m) => (+m[1] > +m[2] ? 'L' : +m[1] < +m[2] ? 'P' : 'S'));
+    assert(sz.join() === 'S,L,S', `docx sections ${sz}`);
+    // printing: a paper size per page size (named @page rules)
+    await ev(() => {
+      window.__printCSS = null;
+      const mo = new MutationObserver((ms) => ms.forEach((m) => m.addedNodes.forEach((n) => { if (n.tagName === 'IFRAME') { mo.disconnect(); n.contentWindow.print = () => { window.__printCSS = [...n.contentDocument.images].map((i) => i.className).join() + '|' + n.contentDocument.querySelector('style').textContent; }; } })));
+      mo.observe(document.body, { childList: true });
+    });
+    await page.click('[data-act="print"]');
+    await page.waitForFunction(() => window.__printCSS || document.querySelector('.modal [data-print-anyway]'), null, { timeout: 30000 });
+    if (await page.$('.modal [data-print-anyway]')) await page.click('.modal [data-print-anyway]');
+    await page.waitForFunction(() => window.__printCSS, null, { timeout: 30000 });
+    const css = await ev(() => window.__printCSS);
+    assert(css.startsWith('s0,s1,s0|') && /@page s1\{size:297mm 210mm/.test(css), `print css ${css.slice(0, 200)}`);
+    // resizing the whole design gives every page the new size again
+    await ev(() => __lai.resizeDesign(1000, 1000, null, true));
+    await wait(600);
+    assert((await dims()) === '-,-,-', `resize design ${await dims()}`);
+    // back to the pages the following steps expect
+    await ev(async (saved) => { const s = JSON.parse(saved); Object.assign(__lai.design, { pages: s.pages, width: s.w, height: s.h, mm: s.mm }); await __lai.loadPage(0, { fit: true }); __lai.pushHistory(); __lai.thumbAllPages(true); await __lai.saveNow(); }, saved);
+    await wait(400);
+  });
+  await step('ข้อความอัตโนมัติ: วันที่วันนี้ (ไทย/ตัวเลข/อังกฤษ) ชื่องาน จำนวนหน้า — เปลี่ยนเองเมื่อเปลี่ยนชื่อ เพิ่ม/ซ่อนหน้า และเปิดงานวันอื่น', async () => {
+    const saved = await ev(() => { __lai.flushText(); __lai.design.pages[__lai.cur].json = __lai.serialize(); return JSON.stringify({ pages: __lai.design.pages, name: __lai.design.name }); });
+    await panel('text');
+    for (const k of ['dateTH', 'dateNum', 'dateEN', 'title', 'count']) { await page.click(`[data-act="autotext:${k}"]`); await wait(250); }
+    const texts = () => ev(() => Object.fromEntries(__lai.canvas.getObjects().filter((o) => o.autoText).map((o) => [o.autoText, o.text])));
+    const expect = await ev(() => {
+      const d = new Date();
+      return {
+        dateTH: d.toLocaleDateString('th-TH', { day: 'numeric', month: 'long', year: 'numeric' }),
+        dateNum: `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear() + 543}`,
+        dateEN: d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }),
+        title: __lai.design.name, count: String(__lai.visiblePageIndexes().length),
+      };
+    });
+    let t = await texts();
+    assert(JSON.stringify(t) === JSON.stringify(expect), `values ${JSON.stringify(t)} vs ${JSON.stringify(expect)}`);
+    // design name → every "design name" text follows
+    await page.fill('[data-name]', 'รายงานสินเชื่อ SME');
+    await page.press('[data-name]', 'Enter');
+    await wait(200);
+    assert((await texts()).title === 'รายงานสินเชื่อ SME', `title ${(await texts()).title}`);
+    // page count follows added and hidden pages
+    const n0 = +expect.count;
+    await ev(async () => { await __lai.addPage(); });
+    await wait(300);
+    assert(await ev((n) => JSON.parse(__lai.design.pages[0].json).objects.find((o) => o.autoText === 'count').text === String(n + 1), n0), 'count after add');
+    await ev(() => __lai.togglePageHidden());
+    await wait(300);
+    assert(await ev((n) => JSON.parse(__lai.design.pages[0].json).objects.find((o) => o.autoText === 'count').text === String(n), n0), 'count after hide');
+    await ev(() => __lai.gotoPage(0));
+    await wait(300);
+    // the text is not editable and not flagged as sample text before export
+    assert(await ev(() => __lai.canvas.getObjects().filter((o) => o.autoText).every((o) => o.editable === false)), 'auto text editable');
+    const pf = await ev(async () => { const box = document.createElement('div'); document.body.appendChild(box); const is = await __lai.runPreflight(box); box.remove(); return is.filter((x) => x.page === 0 && /ตัวอย่าง/.test(x.text)).length; });
+    assert(pf === 0, 'auto text flagged as sample');
+    // a design saved on another day shows today's date when opened
+    await ev(async () => { const p = __lai.design.pages[0]; __lai.design.pages[0].json = __lai.serialize(); const j = JSON.parse(p.json); j.objects.forEach((o) => { if (o.autoText === 'dateTH') o.text = '1 มกราคม 2500'; }); p.json = JSON.stringify(j); await __lai.saveNow(); });
+    await reloadEditor();
+    t = await texts();
+    assert(t.dateTH === expect.dateTH, `date after reopen ${t.dateTH}`);
+    // the exported PDF carries the values (searchable text layer)
+    const pdf = (await exportAs('pdf', { pages: 'cur' })).toString('latin1');
+    assert(pdf.length > 1000, 'pdf');
+    await ev(async (saved) => { const s = JSON.parse(saved); __lai.design.pages = s.pages; __lai.design.name = s.name; document.querySelector('[data-name]').value = s.name; await __lai.loadPage(0, { fit: true }); __lai.pushHistory(); __lai.thumbAllPages(true); await __lai.saveNow(); }, saved);
+    await wait(400);
+  });
+
+  await step('ใช้แค่สไตล์ของเทมเพลต: สีหลักและฟอนต์เปลี่ยนทั้งงาน ตำแหน่ง/ข้อความคงเดิม · ขาวดำไม่เปลี่ยน · พื้นอ่อนยังอ่อน · ตารางเปลี่ยนสีตาม · หน้าที่ล็อกไม่เปลี่ยน · เลิกทำครั้งเดียว', async () => {
+    const saved = await ev(() => { __lai.flushText(); __lai.design.pages[__lai.cur].json = __lai.serialize(); return JSON.stringify(__lai.design.pages); });
+    const state = () => ev(() => {
+      const L = __lai, o = L.canvas.getObjects();
+      const by = (n) => o.find((x) => x.name === n);
+      return { bg: L.canvas.backgroundColor, top: by('แถบบน').fill, box: by('กล่อง').fill, head: [by('หัว').fill, by('หัว').fontFamily, by('หัว').text, Math.round(by('หัว').left)], body: [by('เนื้อ').fill, by('เนื้อ').fontFamily, by('เนื้อ').text], table: by('ตาราง')?.smart?.headerFill, p2: JSON.parse(L.design.pages[1].json).objects[0].fill };
+    });
+    await ev(async () => {
+      const L = __lai;
+      await L.gotoPage(0);
+      const R = (await L.addShape(0)).constructor; L.canvas.remove(L.canvas.getActiveObject());
+      L.canvas.remove(...L.canvas.getObjects());
+      L.setBackground('#fff4e0');
+      L.addObject(new R({ left: 0, top: 0, width: L.W, height: L.H * 0.2, fill: '#e8590c', name: 'แถบบน' }), { center: false });
+      L.addObject(new R({ left: 40, top: L.H * 0.35, width: L.W * 0.3, height: L.H * 0.3, fill: '#2b8a3e', name: 'กล่อง' }), { center: false });
+      const h = await L.addText('heading'); h.set({ text: 'ผลประกอบการ', fill: '#ffffff', fontFamily: 'Mitr', name: 'หัว', left: L.W / 2, top: L.H * 0.1 });
+      const t = await L.addText('body'); t.set({ text: 'ยอดสินเชื่อเติบโต 12%', fill: '#e8590c', fontFamily: 'Sriracha', name: 'เนื้อ' });
+      await L.addSmart('table'); L.canvas.getActiveObject().set('name', 'ตาราง');
+      L.canvas.discardActiveObject(); L.commit();
+      // page 2: locked, keeps its colours
+      await L.gotoPage(1);
+      L.canvas.remove(...L.canvas.getObjects());
+      L.addObject(new R({ left: 10, top: 10, width: 100, height: 100, fill: '#e8590c' }), { center: false });
+      L.canvas.discardActiveObject(); L.commit();
+      L.togglePageLock();
+      await L.gotoPage(0);
+    });
+    await wait(500);
+    const before = await state();
+    await panel('templates');
+    await ev(() => { __lai._tplDeck = null; __lai.renderPanel(); });
+    await page.click('[data-tpl-mode] [data-mode="style"]');
+    assert(await page.$('[data-tpl-mode] [data-mode="style"].on'), 'style mode not on');
+    await page.click('.tpl:has-text("ข้อเสนอโครงการ")');
+    await page.waitForFunction(() => __lai.canvas.getObjects().find((o) => o.name === 'แถบบน')?.fill !== '#e8590c', null, { timeout: 15000 });
+    await wait(500);
+    const after = await state();
+    const sat = (c) => ev((c) => { const m = c.match(/^#(..)(..)(..)$/); const [r, g, b] = [1, 2, 3].map((i) => parseInt(m[i], 16) / 255); const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2; return { l, s: mx === mn ? 0 : l > 0.5 ? (mx - mn) / (2 - mx - mn) : (mx - mn) / (mx + mn) }; }, c);
+    assert(after.top !== before.top && after.box !== before.box && after.top !== after.box, `colours ${after.top} ${after.box}`);
+    assert(after.head[0] === '#ffffff' && after.head[2] === before.head[2] && after.head[3] === before.head[3], `heading kept ${after.head}`);
+    assert(after.head[1] !== 'Mitr' && after.body[1] !== 'Sriracha' && after.body[2] === before.body[2], `fonts ${after.head[1]} ${after.body[1]}`);
+    assert(after.body[0] !== before.body[0], 'body text colour not swapped');
+    const bg = await sat(after.bg);
+    assert(after.bg !== before.bg && bg.l > 0.8, `background ${after.bg} l=${bg.l}`);
+    assert(after.table && after.table !== before.table, `table ${before.table} → ${after.table}`);
+    assert(after.p2 === '#e8590c', `locked page changed ${after.p2}`);
+    // one undo puts everything back
+    await page.keyboard.press('Control+z');
+    await wait(600);
+    const undone = await state();
+    assert(JSON.stringify(undone) === JSON.stringify(before), `undo ${JSON.stringify(undone)}`);
+    await page.click('[data-tpl-mode] [data-mode="apply"]');
+    await ev(async (saved) => { __lai.design.pages = JSON.parse(saved); await __lai.loadPage(0, { fit: true }); __lai.pushHistory(); __lai.thumbAllPages(true); await __lai.saveNow(); }, saved);
+    await wait(400);
+  });
+
+  await step('มุมมองเลื่อนดูทุกหน้าต่อกัน (แบบ Word): เลื่อนถึงหน้าไหนแก้หน้านั้น · คลิกภาพหน้าเพื่อแก้ · เพิ่มหน้าแล้วต่อท้าย · จำมุมมองหลังรีโหลด · ปิดแล้วกลับเป็นทีละหน้า', async () => {
+    await ev(() => __lai.gotoPage(0));
+    await wait(300);
+    const n = await ev(() => __lai.design.pages.length);
+    assert(n >= 3, `need 3 pages, have ${n}`);
+    await page.click('[data-act="view-scroll"]');
+    await wait(800);
+    let r = await ev(() => [__lai.scrollMode, document.querySelectorAll('.sv-page').length, !!document.querySelector('[data-act="view-scroll"].on'), Math.abs(__lai.zoom - __lai.scrollZoomValue()) < 0.001].join());
+    assert(r === `true,${n - 1},true,true`, `on ${r}`);
+    // scroll to the last page: it becomes the page being edited, and the page pictures are drawn
+    await ev((n) => { const ws = document.querySelector('[data-ws]'); ws.scrollTop = document.querySelector(`.sv-page[data-sv="${n - 1}"]`).offsetTop - 10; }, n);
+    await page.waitForFunction((n) => __lai.cur === n - 1, n, { timeout: 5000 });
+    await page.waitForFunction(() => [...document.querySelectorAll('.sv-page img')].some((i) => i.src), null, { timeout: 5000 });
+    // edit it here, then click the first page's picture: the edit is kept and drawn in its picture
+    const last = n - 1;
+    await ev(async () => { const L = __lai; const t = await L.addText('heading'); t.set('text', 'แก้ในมุมมองเลื่อนดู'); L.canvas.discardActiveObject(); L.commit(); });
+    await ev(() => { document.querySelector('[data-ws]').scrollTop = 0; });
+    await page.waitForFunction(() => __lai.cur === 0, null, { timeout: 5000 });
+    assert((await ev((i) => __lai.design.pages[i].json.includes('แก้ในมุมมองเลื่อนดู'), last)), 'edit not saved to its page');
+    // its picture is drawn again from the edited page when it comes into view (pictures are drawn lazily)
+    await ev((i) => __lai.renderScrollPage(i), last);
+    await page.waitForFunction((i) => { const p = __lai.design.pages[i]; const c = __lai._svImgs.get(p.id); return c && c.json === p.json; }, last, { timeout: 8000 });
+    await ev((i) => { const ws = document.querySelector('[data-ws]'); ws.scrollTop = 0; }, last);
+    await page.click('.sv-page[data-sv="1"]');
+    await page.waitForFunction(() => __lai.cur === 1, null, { timeout: 5000 });
+    // adding a page in scroll view puts it in the stack
+    await ev(() => __lai.addPage());
+    await page.waitForFunction((n) => document.querySelectorAll('.sv-page').length === n, n, { timeout: 5000 });
+    await ev(() => __lai.deletePage());
+    await page.waitForFunction((n) => document.querySelectorAll('.sv-page').length === n - 1, n, { timeout: 5000 });
+    // remembered after reload
+    await ev(() => __lai.saveNow());
+    await reloadEditor();
+    await page.waitForFunction(() => __lai.scrollMode === true && document.querySelectorAll('.sv-page').length > 0, null, { timeout: 5000 });
+    // off: one page at a time again, remembered too
+    await page.click('[data-act="view-scroll"]');
+    await wait(300);
+    r = await ev(() => [__lai.scrollMode, document.querySelectorAll('.sv-page').length, localStorage.getItem('lai-view')].join());
+    assert(r === 'false,0,page', `off ${r}`);
+    // undo the text added in this step
+    await ev(async (i) => { await __lai.gotoPage(i); const o = __lai.canvas.getObjects().find((x) => x.text === 'แก้ในมุมมองเลื่อนดู'); if (o) { __lai.canvas.remove(o); __lai.commit(); } await __lai.gotoPage(0); }, last);
+    await wait(300);
+  });
 
   // =============================================================== EXPORT
   group('12. ดาวน์โหลด / ส่งออกไฟล์');
@@ -2532,6 +2975,52 @@ function meanDiff(a, b) {
     await ev(() => __lai.resizeDesign(1080, 1080, null, true));
     await wait(500);
   }
+  await step('ตรวจงานก่อนส่งออก: เจอข้อความตัวอย่าง ข้อความตกขอบ วัตถุนอกหน้า ช่องรูปว่าง รูปแตก ฟอนต์ไม่มี · คลิกแล้วไปที่วัตถุ · พิมพ์ก็เตือน', async () => {
+    const pg = await ev(async () => {
+      const L = __lai;
+      await L.addPage();
+      const T = (await L.addText('heading')).constructor; // sample text "เพิ่มหัวข้อ"
+      L.addObject(new T('ข้อความชิดขอบเกินไป', { left: -60, top: 100, width: 300, fontSize: 40, fontFamily: 'Kanit' }), { center: false });
+      L.addObject(new T('ฟอนต์แปลก', { left: 300, top: 500, width: 300, fontSize: 40, fontFamily: 'NoSuchFont' }), { center: false });
+      const R = (await L.addShape(0)).constructor;
+      L.addObject(new R({ left: 1500, top: 200, width: 100, height: 100, fill: '#f00', name: 'กล่องหลุด' }), { center: false });
+      await L.addGrid(0);
+      const c = document.createElement('canvas'); c.width = c.height = 20; c.getContext('2d').fillRect(0, 0, 20, 20);
+      const img = await L.addImage(c.toDataURL('image/png'), 'รูปเล็ก');
+      img.set({ scaleX: 10, scaleY: 10 }); L.commit();
+      L.canvas.discardActiveObject();
+      return L.cur;
+    });
+    await page.click('[data-act="export"]');
+    await page.waitForSelector('.modal [data-preflight][data-count]', { timeout: 20000 });
+    const found = await ev((pg) => [...document.querySelectorAll('.modal .pf-list button')].map((b) => b.textContent).filter((t) => t.startsWith(`หน้า ${pg + 1} `)), pg);
+    const want = { sample: 'ข้อความตัวอย่างยังไม่ได้แก้', edge: 'ข้อความล้นขอบหน้า', outside: 'กล่องหลุด อยู่นอกหน้า', empty: 'ยังว่าง', lowres: 'รูปเล็ก ถูกขยายเกินขนาดจริง', font: 'ฟอนต์ "NoSuchFont" ไม่มีในโปรแกรม' };
+    for (const [k, t] of Object.entries(want)) assert(found.some((f) => f.includes(t)), `missing ${k}: ${found.join(' | ')}`);
+    assert(found.length === 7, `page issues ${found.length}: ${found.join(' | ')}`); // 2 empty grid cells
+    // other pages of this test design are clean
+    const others = await ev((pg) => [...document.querySelectorAll('.modal .pf-list button')].map((b) => b.textContent).filter((t) => !t.startsWith(`หน้า ${pg + 1} `)), pg);
+    assert(others.length === 0, `clean pages warned: ${others.join(' | ')}`);
+    await page.click('.modal [data-preflight] summary'); // 7 warnings: the list starts folded
+    await page.click('.modal .pf-list button:has-text("กล่องหลุด")');
+    await wait(400);
+    const sel = await ev(() => [!!document.querySelector('.modal'), __lai.canvas.getActiveObject()?.name].join());
+    assert(sel === 'false,กล่องหลุด', `goto issue ${sel}`);
+    // print warns first; "กลับไปแก้" does not print
+    const frames0 = await ev(() => document.querySelectorAll('body > iframe').length);
+    await page.click('[data-act="print"]');
+    await page.waitForSelector('.modal [data-print-anyway]', { timeout: 20000 });
+    assert(/พบ 7 คำเตือนก่อนพิมพ์/.test(await ev(() => document.querySelector('.modal').textContent)), 'print warning title');
+    await page.click('.modal [data-fix]');
+    await wait(300);
+    assert(!(await page.$('.modal')) && (await ev(() => document.querySelectorAll('body > iframe').length)) === frames0, 'printed after fix');
+    // fixed design → no warning
+    await ev(async () => { await __lai.deletePage(); });
+    await wait(400);
+    await ev(() => __lai.openPreflight());
+    await page.waitForSelector('.modal [data-preflight][data-count="0"]', { timeout: 20000 });
+    assert(await page.$('.modal .pf-ok'), 'no ok message');
+    await page.click('.modal [data-no]');
+  });
   await step('ชื่อไฟล์ดาวน์โหลดใช้ชื่องาน (ภาษาไทยได้) และตัดอักขระต้องห้าม / : " ? *', async () => {
     const keep = await ev(() => __lai.design.name);
     const names = [];
@@ -2702,6 +3191,57 @@ function meanDiff(a, b) {
     const d = meanDiff(pdfToRGB(cmyk), pdfToRGB(rgb));
     assert(d < 6, 'colour difference CMYK vs RGB = ' + d.toFixed(2));
   });
+  await step('PDF ใส่รหัสผ่าน (AES-256): เปิดไม่ได้ถ้าไม่มี/ผิดรหัส · รหัสถูกได้ข้อความครบ · กำหนดพิมพ์/คัดลอก · ใช้ได้ทั้ง PDF ปกติ โรงพิมพ์ และ CMYK', async () => {
+    const PW = 'ลับเฉพาะ2569';
+    // the two password boxes must match; the dialog stays open
+    await page.click('[data-act="export"]');
+    await page.click('.fmt:has(input[value="pdf"])');
+    assert(!(await page.isVisible('[data-pw]')), 'password box shown before ticking');
+    await page.check('[data-protect]');
+    await page.fill('[data-pw]', 'abcdef');
+    await page.fill('[data-pw2]', 'abcdeX');
+    await page.click('.modal [data-go]');
+    assert(await page.waitForSelector('.toast.error:has-text("ไม่ตรงกัน")', { timeout: 3000 }).catch(() => null) && (await page.$('.modal')), 'mismatch not refused');
+    await page.keyboard.press('Escape');
+    const files = {
+      normal: await exportAs('pdf', { password: PW }),
+      print: await exportAs('pdf', { pages: 'cur', print: true, password: PW, allowPrint: false }),
+      cmyk: await exportAs('pdf', { pages: 'cur', print: true, cmyk: true, password: PW, allowCopy: true }),
+    };
+    const plain = await exportAs('pdf');
+    for (const [k, b] of Object.entries(files)) {
+      const t = b.toString('latin1');
+      assert(/\/Encrypt \d+ 0 R/.test(t) && /\/V 5 \/R 6/.test(t) && /\/CFM \/AESV3/.test(t) && /\/U <[0-9a-f]{96}>/.test(t), `${k}: not AES-256`);
+    }
+    // open with an independent reader (Mozilla pdf.js) when it is available: PDFJS_DIR=<pdfjs-dist folder>
+    if (process.env.PDFJS_DIR) {
+      const { pathToFileURL } = require('url');
+      const pdfjs = await import(pathToFileURL(path.join(process.env.PDFJS_DIR, 'legacy/build/pdf.mjs')).href);
+      const open = async (buf, password) => {
+        try {
+          const d = await pdfjs.getDocument({ data: new Uint8Array(buf), password, isEvalSupported: false }).promise;
+          let text = '';
+          for (let i = 1; i <= d.numPages; i++) text += (await (await d.getPage(i)).getTextContent()).items.map((x) => x.str).join('');
+          return { pages: d.numPages, text: text.replace(/\s+/g, ''), perms: await d.getPermissions() };
+        } catch (e) { return { error: e.name }; }
+      };
+      const ref = await open(plain);
+      assert(ref.text.length > 10, 'plain pdf has no text');
+      for (const [k, b] of Object.entries(files)) {
+        assert((await open(b)).error === 'PasswordException', `${k}: opened without password`);
+        assert((await open(b, 'wrong-pass')).error === 'PasswordException', `${k}: opened with wrong password`);
+        const r = await open(b, PW);
+        assert(!r.error && r.pages >= 1, `${k}: ${r.error}`);
+        if (k === 'normal') assert(r.pages === ref.pages && r.text === ref.text, `normal text differs: ${r.text.slice(0, 60)} vs ${ref.text.slice(0, 60)}`);
+        const perms = r.perms || [];
+        const want = { normal: [true, false], print: [false, false], cmyk: [true, true] }[k];
+        assert(perms.includes(4) === want[0] && perms.includes(16) === want[1], `${k}: permissions ${perms}`);
+      }
+      console.log('      (ตรวจด้วย pdf.js: ไม่มีรหัส/รหัสผิดเปิดไม่ได้ · รหัสถูกได้ข้อความครบ · สิทธิ์พิมพ์/คัดลอกถูก)');
+      return;
+    }
+    console.log('      (ข้ามการเปิดด้วย pdf.js: ไม่ได้ตั้ง PDFJS_DIR — ตรวจเฉพาะโครงสร้าง AES-256)');
+  });
   await step('PowerPoint (.pptx) 3 สไลด์', async () => {
     const b = await exportAs('pptx');
     const z = await JSZip.loadAsync(b);
@@ -2752,6 +3292,11 @@ function meanDiff(a, b) {
   });
   await step('พิมพ์: สร้างเอกสารสำหรับพิมพ์ครบทุกหน้า', async () => {
     await page.click('[data-act="print"]');
+    await page.waitForFunction(() => document.querySelector('.modal [data-print-anyway]') || [...document.querySelectorAll('iframe')].length, null, { timeout: 20000 });
+    if (await page.$('.modal [data-print-anyway]')) {
+      console.log(`      (ตรวจงานก่อนพิมพ์: ${await ev(() => document.querySelector('.modal [data-preflight]').innerText.replace(/\s+/g, ' '))})`);
+      await page.click('.modal [data-print-anyway]');
+    }
     await page.waitForFunction(() => { const f = [...document.querySelectorAll('iframe')].pop(); return f && f.contentDocument && f.contentDocument.querySelectorAll('img').length === 3; }, null, { timeout: 20000 });
   });
 
@@ -2865,6 +3410,89 @@ function meanDiff(a, b) {
     await reloadEditor();
     const kept = await ev(() => [__lai.design.id, __lai.canvas.getObjects().map((o) => o.text).filter(Boolean).join()]);
     assert(kept[0] === id && kept[1].includes('งานจากแท็บแรก'), 'tab 1 work kept ' + kept);
+  });
+
+  await step('ชุดแบรนด์: บันทึกเป็นเทมเพลตองค์กร → ใช้ในงานเดิม/แผงเทมเพลต/สร้างงานใหม่จากหน้าแรก · ส่งออก-นำเข้าชุดแบรนด์ (สี ฟอนต์ โลโก้ เทมเพลต) ไปเครื่องอื่น', async () => {
+    // a 2-page design with a portrait + landscape page and a logo
+    await ev(async () => {
+      const L = __lai;
+      L.design.pages = [L.design.pages[0]];
+      await L.loadPage(0, { fit: true });
+      L.canvas.remove(...L.canvas.getObjects());
+      const t = await L.addText('heading'); t.set('text', 'แบบฟอร์มรายงานประจำเดือน'); L.commit();
+      await L.addPage(); const t2 = await L.addText('heading'); t2.set('text', 'ตารางสรุป'); L.commit();
+      await L.setPageSize(1600, 900, null); // landscape page
+      await L.gotoPage(0);
+      L.addBrandColor('#0a2463');
+      L.setBrandFont('heading', 'Kanit');
+      const c = document.createElement('canvas'); c.width = c.height = 40; const g = c.getContext('2d'); g.fillStyle = '#0a2463'; g.fillRect(0, 0, 40, 40);
+      const { saveUpload, uid } = await import('/src/storage.js').catch(() => ({}));
+      if (saveUpload) await saveUpload({ id: uid(), url: c.toDataURL(), name: 'โลโก้ทดสอบ', createdAt: Date.now(), brand: true });
+      else window.__noStorageImport = true;
+    });
+    const viaImport = !(await ev(() => window.__noStorageImport));
+    if (!viaImport) { // built app: add the logo through the brand panel file input
+      await panel('brand');
+      const png = path.join(OUT, 'logo-test.png'); makePNG(40, 40, png);
+      await page.setInputFiles('[data-brand-logo-file]', png);
+      await wait(800);
+    }
+    await panel('brand');
+    await page.click('[data-act="org-save"]');
+    await page.fill('.modal [data-v]', 'ฟอร์มรายงานสาขา');
+    await page.click('.modal [data-yes]');
+    await page.waitForSelector('[data-org-grid] .org', { timeout: 10000 });
+    assert((await ev(() => document.querySelector('[data-org-grid]').textContent)).includes('ฟอร์มรายงานสาขา') && (await ev(() => document.querySelector('[data-org-grid] .org-name small').textContent)) === '2 หน้า', 'org card');
+    // use it in the design: added as new pages, sizes kept (portrait + landscape)
+    const n0 = await ev(() => __lai.design.pages.length);
+    await page.click('[data-org-grid] [data-act^="org-use:"]');
+    await page.waitForFunction((n) => __lai.design.pages.length === n + 2, n0, { timeout: 10000 });
+    const dims = await ev(() => __lai.design.pages.map((p) => (p.width ? (p.width > p.height ? 'L' : 'P') : '-')).join());
+    assert(dims === '-,-,L,L', `org pages ${dims}`); // inserted after page 1 (on screen), each keeps its size
+    assert((await ev(() => __lai.cur)) === 1, 'not on the first inserted page');
+    assert((await ev(() => __lai.canvas.getObjects().map((o) => o.text).join())).includes('แบบฟอร์มรายงานประจำเดือน'), 'org page content');
+    // templates panel shows it on top
+    await panel('templates');
+    await page.waitForSelector('.org-sec .org', { timeout: 5000 });
+    // export the kit, wipe this computer's kit, import it back
+    await panel('brand');
+    const kitBuf = await download(() => page.click('[data-act="brand-export"]'));
+    const kit = JSON.parse(kitBuf.toString('utf8'));
+    assert(kit.kind === 'lai-brand-kit' && kit.colors.includes('#0a2463') && kit.fonts.heading === 'Kanit' && kit.logos.length >= 1 && kit.templates.some((t) => t.name === 'ฟอร์มรายงานสาขา' && t.pages.length === 2), `kit ${JSON.stringify({ c: kit.colors, f: kit.fonts, l: kit.logos.length, t: kit.templates.map((t) => t.name) })}`);
+    await ev(async () => {
+      localStorage.removeItem('lai-brand-colors'); localStorage.removeItem('lai-brand-fonts');
+      const db = await new Promise((r) => { const q = indexedDB.open('lai-studio'); q.onsuccess = () => r(q.result); });
+      await new Promise((r) => { const tx = db.transaction(['orgtemplates', 'uploads'], 'readwrite'); tx.objectStore('orgtemplates').clear(); const u = tx.objectStore('uploads'); u.getAll().onsuccess = (e) => e.target.result.filter((x) => x.brand).forEach((x) => u.delete(x.id)); tx.oncomplete = r; });
+      db.close();
+      __lai.renderPanel();
+    });
+    await wait(400);
+    assert(await page.$('[data-org-grid] .empty'), 'kit not wiped');
+    const kitFile = path.join(OUT, 'brand.lai-brand.json');
+    fs.writeFileSync(kitFile, kitBuf);
+    await page.setInputFiles('[data-brand-kit-file]', kitFile);
+    await page.waitForSelector('[data-org-grid] .org', { timeout: 10000 });
+    const back = await ev(() => [__lai.brandColors().includes('#0a2463'), __lai.brandFonts().heading, document.querySelectorAll('.up-grid.logos .up').length, document.querySelectorAll('[data-org-grid] .org').length].join());
+    assert(back === 'true,Kanit,' + kit.logos.length + ',' + kit.templates.length, `after import ${back}`);
+    // importing the same kit again adds nothing twice
+    await page.setInputFiles('[data-brand-kit-file]', kitFile);
+    await wait(800);
+    assert((await ev(() => document.querySelectorAll('[data-org-grid] .org').length)) === kit.templates.length, 'duplicate import');
+    // a new design from the company template on the home page
+    await ev(() => __lai.saveNow());
+    await page.click('[data-act="home"]');
+    await page.waitForSelector('.org-home [data-org]');
+    await page.click('.org-home [data-org]');
+    await page.waitForFunction(() => window.__lai && __lai.canvas && __lai.design.name === 'ฟอร์มรายงานสาขา', null, { timeout: 15000 });
+    await wait(400);
+    const nd = await ev(() => [__lai.design.pages.length, __lai.design.pages.map((p) => (p.width ? (p.width > p.height ? 'L' : 'P') : '-')).join()].join('|'));
+    assert(nd === '2|-,L', `new design ${nd}`);
+    // clean up: no company template left for the following sections
+    await ev(async () => {
+      const db = await new Promise((r) => { const q = indexedDB.open('lai-studio'); q.onsuccess = () => r(q.result); });
+      await new Promise((r) => { const tx = db.transaction(['orgtemplates'], 'readwrite'); tx.objectStore('orgtemplates').clear(); tx.oncomplete = r; });
+      db.close();
+    });
   });
 
   // =============================================================== MOBILE & DARK
@@ -2995,6 +3623,131 @@ function meanDiff(a, b) {
     await ev(async () => { await __lai.saveNow(); });
     assert(!/ไม่สำเร็จ/.test(await page.textContent('[data-status]')), 'saves again after space is back');
     await ev(async (j) => { await __lai.canvas.loadFromJSON(JSON.parse(j)); __lai.canvas.requestRenderAll(); __lai.commit(); }, keep);
+  });
+  await step('ฟอนต์ที่ตั้งเฉพาะบางตัวอักษรถูกโหลดเมื่อเปิดงานใหม่ · กู้คืนเวอร์ชันได้หัว/ท้ายกระดาษเดิม · สลับแผงเร็ว ๆ ไม่ทับกัน · Esc ปิดหน้าต่างบนสุดก่อน', async () => {
+    // 1) part of a text in another font: after reopening, that font must be loaded too (not a fallback font)
+    await clearPage();
+    await ev(async () => { const t = await __lai.addText('body'); t.setSelectionStyles({ fontFamily: 'Lobster' }, 0, 3); __lai.commit(); await __lai.saveNow(); });
+    await reloadEditor();
+    assert((await objCount()) === 1, 'reopened text ' + (await objCount()));
+    await page.waitForFunction(() => [...document.querySelectorAll('link[rel=stylesheet]')].some((l) => /lobster\.css/.test(l.href)), null, { timeout: 5000 });
+    await clearPage();
+    // 2) a version keeps the document setup (header/footer/watermark…) and restoring brings it back
+    await ev(async () => { __lai.setDoc('header.text', 'หัวเก่า', { history: false }); await __lai.saveVersionNow('มีหัวเก่า'); __lai.setDoc('header.text', 'หัวใหม่', { history: false }); });
+    await page.click('[data-act="file-menu"]');
+    await page.click('.popover [data-m="versions"]');
+    await page.waitForSelector('.ver');
+    const vl = await page.$$eval('.ver-info b', (e) => e.map((x) => x.textContent));
+    await page.click(`.ver >> nth=${vl.indexOf('มีหัวเก่า')} >> [data-restore]`);
+    await page.waitForSelector('.modal', { state: 'detached' });
+    await wait(400);
+    assert((await ev(() => __lai.design.doc?.header?.text)) === 'หัวเก่า', 'header after restore: ' + (await ev(() => __lai.design.doc?.header?.text)));
+    await ev(() => { __lai.design.doc = undefined; __lai._decoKey = null; __lai.refreshDeco(); __lai.pushHistory(); __lai.scheduleSave(); });
+    // 3) a panel that loads (photos) must not draw over the panel opened after it
+    await ev(() => { __lai.openPanel('photos'); __lai.openPanel('layers'); });
+    await wait(800);
+    assert(!(await page.$('[data-panel-body] [data-photo-tabs]')), 'photos drawn over the layers panel');
+    // 4) two dialogs: Esc closes the top one first
+    await ev(() => { __lai.openDocSetup(); __lai.openFindReplace(); });
+    await page.keyboard.press('Escape');
+    const left = await page.$$eval('.modal h2', (e) => e.map((x) => x.textContent));
+    assert(left.length === 1 && /ตั้งค่าเอกสาร/.test(left[0]), 'after Esc: ' + left.join(' | '));
+    await page.keyboard.press('Escape');
+    assert(!(await page.$('.modal')), 'second Esc closes the last dialog');
+  });
+  await step('หน้าจอแสดงครบ: แถบเครื่องมือไม่ล้น ป๊อปอัป/แผง/ตัวแก้กราฟไม่ถูกตัด เปลี่ยนแผงเริ่มบนสุด สีของหลายชิ้นถูก', async () => {
+    const fits = (sel) => ev((s) => { const e = document.querySelector(s); return { sw: e.scrollWidth, cw: e.clientWidth }; }, sel);
+    await clearPage();
+    // 1) text toolbar with the side panel open: every tool (delete included) on screen
+    await ev(() => __lai.openPanel('text'));
+    await ev(() => __lai.addText('heading'));
+    await page.keyboard.press('Escape');
+    await selectIndex(-1);
+    await wait(200);
+    let f = await fits('.ctxbar');
+    assert(f.sw <= f.cw + 1, 'text toolbar overflows ' + JSON.stringify(f));
+    // 2) position popover: width / height / X / Y fields not cut off
+    await page.click('.ctxbar [data-act="pop:position"]');
+    f = await fits('.popover');
+    assert(f.sw <= f.cw + 1, 'position popover scrolls sideways ' + JSON.stringify(f));
+    await page.keyboard.press('Escape');
+    // 3) panels never scroll sideways (long buttons wrap) and a new panel opens at its top
+    for (const p of ['elements', 'text']) {
+      await ev((p) => __lai.openPanel(p), p); await wait(400);
+      f = await fits('[data-panel-body]');
+      assert(f.sw <= f.cw + 1, `panel ${p} scrolls sideways ${JSON.stringify(f)}`);
+    }
+    await ev(() => { document.querySelector('[data-panel-body]').scrollTop = 2000; __lai.openPanel('elements'); });
+    assert((await ev(() => document.querySelector('[data-panel-body]').scrollTop)) === 0, 'new panel kept the old scroll position');
+    // 4) chart editor: the label column is a real table cell, wide enough to read
+    await clearPage();
+    await ev(() => __lai.addSmart('bar'));
+    await selectIndex(-1);
+    await ev(() => __lai.openSmartEditor());
+    const lab = await ev(() => { const i = document.querySelector('[data-l="0"]'); return { w: i.getBoundingClientRect().width, d: getComputedStyle(i.closest('td')).display }; });
+    assert(lab.w >= 100 && lab.d === 'table-cell', 'chart label field ' + JSON.stringify(lab));
+    await page.keyboard.press('Escape');
+    // 5) several objects selected: the colour box shows their colour, not the selection's black
+    await clearPage();
+    await ev(() => { __lai.addShape(0); __lai.addShape(1); });
+    await page.keyboard.press('Control+a');
+    await page.click('.ctxbar [data-act="color:fill"]');
+    const hex = await ev(() => document.querySelector('.popover [data-hex]').value);
+    const fill = await ev(() => __lai.canvas.getActiveObject().getObjects()[0].fill);
+    assert(hex.toLowerCase() === String(fill).toLowerCase(), `colour box ${hex} vs ${fill}`);
+    await page.keyboard.press('Escape');
+    await clearPage();
+  });
+  await step('ระบบพื้นฐานเร็วและไม่หาย: พิมพ์แล้วบันทึกทันทีได้ครบ · เลิกทำหลังพิมพ์ · งานรูปใหญ่หลายหน้าบันทึก/เปิดใหม่ได้ · เวอร์ชันกู้คืนได้ · รูป WEBP เก็บเป็น JPG', async () => {
+    await clearPage();
+    // 1) typing is written to the page when the typing pauses — saving right away must still keep every letter
+    await ev(() => __lai.addText('body'));
+    await ev(() => { const t = __lai.canvas.getActiveObject(); t.enterEditing(); t.selectAll(); });
+    await page.keyboard.type('พิมพ์แล้วบันทึกทันที');
+    await ev(() => __lai.saveNow());
+    assert((await ev(() => __lai.design.pages[__lai.cur].json)).includes('พิมพ์แล้วบันทึกทันที'), 'typed text not in the saved page');
+    await page.keyboard.type('X');
+    await ev(() => __lai.canvas.getActiveObject().exitEditing());
+    await ev(() => __lai.undo());
+    await page.waitForFunction(() => !__lai.loading);
+    const afterUndo = await ev(() => __lai.canvas.getObjects().find((o) => o.type === 'textbox')?.text);
+    assert(afterUndo === 'พิมพ์แล้วบันทึกทันที', 'undo after typing: ' + afterUndo);
+    // 2) an opaque WEBP photo is stored as JPEG (not a PNG several times bigger)
+    const stored = await ev(async () => {
+      const c = document.createElement('canvas'); c.width = 2600; c.height = 1800; const g = c.getContext('2d');
+      g.fillStyle = '#3a7'; g.fillRect(0, 0, 2600, 1800); g.fillStyle = '#fa0'; g.fillRect(200, 200, 900, 900);
+      const blob = await new Promise((r) => c.toBlob(r, 'image/webp', 0.9));
+      const before = __lai.canvas.getObjects().length;
+      await __lai.handleFiles([new File([blob], 'photo.webp', { type: 'image/webp' })], true);
+      const im = __lai.canvas.getObjects().slice(before).find((o) => o.type === 'image');
+      return im && im.getSrc().slice(0, 15);
+    });
+    assert(stored === 'data:image/jpeg', 'webp photo stored as ' + stored);
+    // 3) a long deck of big pictures (over IndexedDB's ~133 MB per record when kept as text) saves and reopens
+    const big = await ev(async () => {
+      const c = document.createElement('canvas'); c.width = 2048; c.height = 2048; const g = c.getContext('2d');
+      const d = g.createImageData(2048, 2048); for (let i = 0; i < d.data.length; i++) d.data[i] = i % 4 === 3 ? 255 : (Math.random() * 255) | 0; g.putImageData(d, 0, 0);
+      const url = c.toDataURL('image/png'); // ~12 MB of noise
+      const L = __lai;
+      L.__keepPages = L.design.pages;
+      const page = JSON.stringify({ version: '6.9.1', objects: [{ type: 'Image', version: '6.9.1', left: 0, top: 0, width: 2048, height: 2048, scaleX: 0.3, scaleY: 0.3, src: url }], background: '#ffffff' });
+      L.design.pages = Array.from({ length: 6 }, (_, i) => ({ id: 'big' + i, json: page }));
+      L._rev = 0; L._forceSave = true;
+      await L.saveNow();
+      return { status: document.querySelector('[data-status]').textContent, mb: Math.round(JSON.stringify(L.design.pages).length / 2 ** 20) };
+    });
+    assert(/บันทึกแล้ว/.test(big.status), `big deck (${big.mb} MB) not saved: ${big.status}`);
+    await reloadEditor();
+    assert((await ev(() => __lai.design.pages.length)) === 6 && (await ev(() => __lai.design.pages[5].json.length)) > 1e6, 'big deck did not reopen');
+    // 4) a version of it can be saved and restored
+    await ev(async () => { await __lai.saveVersionNow('ก่อนลบหน้า'); __lai.design.pages.splice(1, 5); await __lai.loadPage(0); __lai.pushHistory(); });
+    await ev(() => __lai.openVersions());
+    await page.waitForSelector('.ver');
+    const names = await page.$$eval('.ver b', (b) => b.map((x) => x.textContent));
+    await page.click(`.ver >> nth=${names.indexOf('ก่อนลบหน้า')} >> [data-restore]`);
+    await page.waitForFunction(() => __lai.design.pages.length === 6, null, { timeout: 30000 });
+    // back to a small design for the remaining steps
+    await ev(async () => { __lai.design.pages = [{ id: 'p' + Date.now(), json: JSON.stringify({ version: '6.9.1', objects: [], background: '#ffffff' }) }]; await __lai.loadPage(0); __lai.pushHistory(); await __lai.saveNow(); });
   });
   await step('ใช้งานได้ 100% ในเครื่อง: ตลอดการทดสอบทั้งหมด โปรแกรมไม่ดึงอะไรจากอินเทอร์เน็ตเลย (ฟอนต์ รูปถ่าย กราฟิก)', async () => {
     const ext = [...globalThis.__external];

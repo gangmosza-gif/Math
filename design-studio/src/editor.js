@@ -6,18 +6,24 @@ import { icon, LIBRARY_ICONS } from './icons.js';
 import { esc, h, toast, modal, confirmDialog, popover, closePopover, currentPopoverId } from './ui.js';
 import { FONTS, ensureFont, ensureFonts, fontsInJSON, linkAllFonts } from './fonts.js';
 import { SHAPES, LINES, STICKERS, makeSticker, shapePreviewSVG } from './shapes.js';
-import { TEMPLATES, TEMPLATE_CATEGORIES, buildTemplate, templateFonts, pageGradient, loadTemplatePage } from './templates.js';
-import { exportDesign, printDesign, pageThumb, renderPage, safeURL } from './export.js';
+import { TEMPLATES, TEMPLATE_CATEGORIES, buildTemplate, templateFonts, pageGradient, loadTemplatePage, templatePageCount, templateIndex } from './templates.js';
+import { exportDesign, printDesign, pageThumb, renderPage, safeURL, canvasObjectURL, dataURLToBlob } from './export.js';
 export { safeURL };
-import { saveDesign, getDesign, listUploads, saveUpload, deleteUpload, uid } from './storage.js';
+import { saveDesign, getDesignMeta, listUploads, saveUpload, deleteUpload, uid, listOrgTemplates, uploadURL } from './storage.js';
 import { PRESETS } from './presets.js';
+import { sizeFieldsHTML, bindSizeFields } from './sizeinput.js';
+import { pageDims, forPage, setPageDims, dimsLabel, mixedSizes } from './pagesize.js';
+import { extractStyle, applyStyle } from './stylematch.js';
+import { SAMPLE_TEXTS } from './preflight.js';
+import { brandkit, orgCardsHTML } from './brandkit.js';
+import { scrollview } from './scrollview.js';
 import { PATTERNS } from './patterns.js';
 import { loadPhotos, photoThumb, photoDataURL } from './photos.js';
 import { loadGraphics, loadIllustrations, setIllustrations, elementsHomeHTML, elementsViewHTML, elementsSearchHTML, searchMatch, makeElement, recolorGraphic } from './elements.js';
 import { docSettings, hasDoc, docDecorations, decorationObjects, decorationFonts, visibleNumber, PAGE_NUM_FORMATS, WATERMARK_PRESETS, BORDER_STYLES } from './docsetup.js';
 import { Vignette, warmthMatrix, tintMatrix, duotoneMatrix, sharpen } from './filters.js';
 import { fileToDataURL } from './imageutil.js';
-import { features, SMART_LABEL, BRAND_FONT_KINDS } from './features.js';
+import { features, SMART_LABEL, BRAND_FONT_KINDS, AUTO_TEXTS } from './features.js';
 import { rulers } from './rulers.js';
 import { FRAMES, GRIDS, MOCKUPS, CHART_TYPES, placeholderImage } from './smart.js';
 import { FRAME_SHAPES, FRAME_CATEGORIES, isFrameShape, frameClipPath, framePreview } from './frames.js';
@@ -67,7 +73,7 @@ Object.assign(InteractiveFabricObject.ownDefaults, {
   padding: 2,
 });
 
-const EXTRA = ['name', 'locked', 'adj', 'crop', 'mask', 'smart', 'curve', 'listType', 'placeholder', 'link', 'alt', 'autoPage', 'shapeText', 'autoToc', 'graphic', 'frame', 'maskText', 'maskR', 'decoFrame', 'decoPhoto'];
+const EXTRA = ['name', 'locked', 'adj', 'crop', 'mask', 'smart', 'curve', 'listType', 'placeholder', 'link', 'alt', 'autoPage', 'autoText', 'shapeText', 'autoToc', 'graphic', 'frame', 'maskText', 'maskR', 'decoFrame', 'decoPhoto'];
 export const BLANK_PAGE = (bg = '#ffffff') => JSON.stringify({ version: '6.9.1', objects: [], background: bg });
 
 const COLORS = [
@@ -111,7 +117,7 @@ function objGradient([a, b]) {
 }
 
 function samePages(a, b) {
-  return a.length === b.length && a.every((p, i) => p.json === b[i].json && p.id === b[i].id && !!p.hidden === !!b[i].hidden && (p.title || '') === (b[i].title || '') && (p.notes || '') === (b[i].notes || '') && JSON.stringify(p.guides || null) === JSON.stringify(b[i].guides || null));
+  return a.length === b.length && a.every((p, i) => p.json === b[i].json && p.id === b[i].id && !!p.hidden === !!b[i].hidden && !!p.locked === !!b[i].locked && (p.width || 0) === (b[i].width || 0) && (p.height || 0) === (b[i].height || 0) && (p.title || '') === (b[i].title || '') && (p.notes || '') === (b[i].notes || '') && JSON.stringify(p.guides || null) === JSON.stringify(b[i].guides || null));
 }
 
 export class Editor {
@@ -134,8 +140,10 @@ export class Editor {
     this.listeners = [];
   }
 
-  get W() { return this.design.width; }
-  get H() { return this.design.height; }
+  get W() { return pageDims(this.design, this.design.pages[this.cur]).width; }
+  get H() { return pageDims(this.design, this.design.pages[this.cur]).height; }
+  /** Paper size of the page on screen in mm (null for screen designs). */
+  get MM() { return pageDims(this.design, this.design.pages[this.cur]).mm; }
   get U() { return Math.min(this.W, this.H); }
 
   // ---------------------------------------------------------------- setup
@@ -190,6 +198,7 @@ export class Editor {
                 <button class="icon-btn" data-act="page-hide" title="ซ่อน/แสดงหน้า (หน้าที่ซ่อนจะไม่ถูกนำเสนอและดาวน์โหลด)">${icon('eyeOff', 18)}</button>
                 <button class="icon-btn" data-act="page-notes" title="ชื่อหน้าและโน้ตผู้นำเสนอ">${icon('chat', 18)}</button>
                 <button class="icon-btn" data-act="page-grid" title="ดูทุกหน้าแบบกริด (จัดลำดับได้)">${icon('template', 18)}</button>
+                <button class="icon-btn" data-act="view-scroll" title="เลื่อนดูทุกหน้าต่อกัน (แบบ Word) — คลิกอีกครั้งเพื่อกลับเป็นทีละหน้า">${icon('pages', 18)}</button>
               </div>
               <div class="zoom">
                 <button class="icon-btn" data-act="zoom-out" title="ซูมออก">${icon('zoomOut', 18)}</button>
@@ -200,6 +209,7 @@ export class Editor {
           </main>
         </div>
         <input type="file" accept="image/*" multiple hidden data-file-upload />
+        <input type="file" multiple webkitdirectory directory hidden data-folder-upload />
         <input type="file" accept="image/*" hidden data-file-bg />
         <input type="file" accept=".json,application/json" hidden data-file-project />
       </div>`);
@@ -224,21 +234,27 @@ export class Editor {
     this.bindKeys();
     this.bindPanelDrag();
     this.bindRulers();
+    // the toolbar gets narrower when the side panel opens or the window shrinks: re-check that every tool fits
+    this._ctxRO = new ResizeObserver(() => this.fitCtx());
+    this._ctxRO.observe(this.$('[data-ctx]'));
 
     // generate thumbnails of all pages in background
     await this.loadPage(0, { fit: true });
     this.pushHistory();
     this.renderPages();
     this.openPanel(window.innerWidth < 760 ? null : 'templates');
-    this.design.pages.forEach((p, i) => {
-      if (i !== this.cur) pageThumb(this.design, p, 200).then((u) => { this.thumbs.set(p.id, u); this.renderPages(); }).catch(() => {});
-    });
+    this.thumbAllPages();
     this.scheduleThumb(300);
     this.updateStatus('saved');
+    // the page view chosen last time (scroll view or one page at a time)
+    let view = null;
+    try { view = localStorage.getItem('lai-view'); } catch { /* storage blocked */ }
+    if (view === 'scroll' && this.design.pages.length > 1) requestAnimationFrame(() => this.toggleScrollView(true));
   }
 
   destroy() {
     closePopover();
+    this._ctxRO?.disconnect();
     this.listeners.forEach(([t, ev, fn, opt]) => t.removeEventListener(ev, fn, opt));
     this.canvas.dispose();
     this.root.innerHTML = '';
@@ -780,11 +796,11 @@ export class Editor {
     if (!this.design || !this.canvas) return;
     const num = visibleNumber(this.design, this.cur);
     const on = hasDoc(this.design);
-    const key = on ? JSON.stringify([this.design.doc, num, this.W, this.H, this.design.mm]) : '';
+    const key = on ? JSON.stringify([this.design.doc, num, this.W, this.H, this.MM]) : '';
     if (key === this._decoKey) return;
     this._decoKey = key;
     if (!on) { this._deco = []; this.canvas.requestRenderAll(); return; }
-    const build = () => { this._deco = decorationObjects({ Rect, Text: FabricText, Textbox }, docDecorations(this.design, num.i, num.n)); this.canvas.requestRenderAll(); };
+    const build = () => { this._deco = decorationObjects({ Rect, Text: FabricText, Textbox }, docDecorations(forPage(this.design, this.design.pages[this.cur]), num.i, num.n)); this.canvas.requestRenderAll(); };
     build();
     Promise.race([ensureFonts(decorationFonts(this.design)), new Promise((r) => setTimeout(r, 3000))]).then(() => { if (this._decoKey === key) build(); });
   }
@@ -806,7 +822,7 @@ export class Editor {
     this.refreshDeco();
     this.scheduleSave();
     clearTimeout(this._docT);
-    if (history) this._docT = setTimeout(() => { this.pushHistory(); this.scheduleThumb(0); this.design.pages.forEach((p, i) => { if (i !== this.cur) pageThumb(this.design, p, 200).then((u) => { this.thumbs.set(p.id, u); this.renderPages(); }).catch(() => {}); }); }, 350);
+    if (history) this._docT = setTimeout(() => { this.pushHistory(); this.scheduleThumb(0); this.thumbAllPages(true); }, 350);
   }
 
   openDocSetup() {
@@ -978,9 +994,13 @@ export class Editor {
     this.canvas.discardActiveObject();
     await this.canvas.loadFromJSON(json);
     this.canvas.getObjects().forEach((o) => this.applyLock(o));
+    this.applyPageLock();
     if (!this.canvas.backgroundColor && !this.canvas.backgroundImage) this.canvas.backgroundColor = '#ffffff';
     await this.rebuildDirtySmart();
     this.loading = false;
+    const dimsKey = `${this.W}x${this.H}`;
+    if (this._dimsKey && this._dimsKey !== dimsKey) fit = true;
+    this._dimsKey = dimsKey;
     if (fit) this.fitZoom();
     else this.setZoom(this.zoom);
     this.canvas.requestRenderAll();
@@ -988,6 +1008,7 @@ export class Editor {
     this.renderPages();
     if (this.panel === 'layers' || this.panel === 'background' || this.panel === 'outline') this.renderPanel();
     const pageId = this.design.pages[this.cur].id;
+    if (!this.thumbs.has(pageId) && !this._thumbBusy?.has(pageId)) this.scheduleThumb(300); // e.g. its thumbnail was dropped when its size changed
     ensureFonts(fontList).then(async () => {
       this.refreshTexts();
       // fonts arrived after the page was drawn: re-layout tables/charts so text fits their cells
@@ -1007,33 +1028,107 @@ export class Editor {
     this.canvas.requestRenderAll();
   }
 
+  /**
+   * Thumbnail of a page that is not on screen, drawn from its saved JSON. Queued and drawn one at a time a little
+   * later: leaving pages quickly (duplicating a photo page 10×) drew them all at once and froze the next page switch.
+   */
+  thumbFromJSON(p) {
+    if (this.thumbIsFresh(p)) return;
+    (this._thumbQ ||= new Set()).add(p);
+    if (this._thumbQBusy) return;
+    this._thumbQBusy = true;
+    const next = () => {
+      const q = this._thumbQ;
+      const pg = q.values().next().value;
+      if (!pg || !this.design) { this._thumbQBusy = false; return; }
+      q.delete(pg);
+      if (!this.design.pages.includes(pg) || pg === this.design.pages[this.cur] || this.thumbIsFresh(pg)) return setTimeout(next, 0);
+      const json = pg.json;
+      pageThumb(this.design, pg, 200)
+        .then((u) => { this.thumbs.set(pg.id, u); this.thumbOf.set(pg.id, json); this.renderPages(); })
+        .catch(() => {})
+        .finally(() => setTimeout(next, 120));
+    };
+    setTimeout(next, 250);
+  }
+
+  /** Page JSON each thumbnail was drawn from (id → json); a page whose JSON is the same needs no new thumbnail. */
+  get thumbOf() { return (this._thumbOf ||= new Map()); }
+  thumbIsFresh(p) {
+    return !!p && ((this.thumbs.has(p.id) && this.thumbOf.get(p.id) === p.json) || !!this._thumbBusy?.has(p.id));
+  }
+
   /** Persist current page into the design + history. `soft` = coalesce typing. */
   commit(soft = false) {
     if (this.loading || this._crop) return;
-    if (!soft && (this._hasToc || this.canvas.getObjects().some((o) => o.autoPage || o.autoToc))) {
+    if (soft) {
+      // typing: serializing the page (with every picture in it) on each key made typing lag on pages with photos,
+      // so the page is written once the typing pauses (or earlier by flushSoft: saving, undo, leaving the text)
+      this._softPending = true;
+      clearTimeout(this._softT);
+      this._softT = setTimeout(() => this.flushSoft(), 400);
+      this.updateStatus('saving');
+      return;
+    }
+    this._softPending = false;
+    if (!soft && (this._hasToc || this.canvas.getObjects().some((o) => o.autoPage || o.autoToc || o.autoText))) {
       this.design.pages[this.cur].json = this.serialize();
       this.syncPageNumbers();
     }
     this.design.pages[this.cur].json = this.serialize();
-    if (soft) {
-      clearTimeout(this._softT);
-      this._softT = setTimeout(() => this.pushHistory(), 600);
-    } else {
-      clearTimeout(this._softT);
-      this.pushHistory();
-    }
+    clearTimeout(this._softT);
+    this.pushHistory();
     this.scheduleSave();
     this.scheduleThumb();
-    if (!soft) {
-      this.renderCtx();
-      if (this.panel === 'layers' || this.panel === 'outline') this.renderPanel();
-    }
+    this.renderCtx();
+    if (this.panel === 'layers' || this.panel === 'outline') this.renderPanel();
+    this.autoName();
+  }
+
+  /** Write pending typing into the page (see commit(soft)) before anything reads or saves the page. */
+  flushSoft() {
+    clearTimeout(this._softT);
+    if (!this._softPending) return;
+    this._softPending = false;
+    if (this.loading || this._crop) return;
+    this.design.pages[this.cur].json = this.serialize();
+    this.pushHistory();
+    this.scheduleSave();
+    this.scheduleThumb();
+    this.autoName();
+  }
+
+  /**
+   * A new design is named after the biggest text on its first page until the user gives it a name
+   * (Canva does the same). Reads the live canvas only — no page JSON is parsed while typing.
+   */
+  autoName() {
+    if (!this.design.nameAuto || this.cur !== 0 || !this.canvas) return;
+    let best = null, bestSize = 0;
+    const walk = (o, k = 1) => {
+      if (!o || o.visible === false) return;
+      if (/text/i.test(o.type) && !o.autoPage && !o.autoToc && !o.autoText && !o.decoRole) {
+        const t = String(o.text || '').split('\n').map((x) => x.trim()).filter(Boolean).join(' ');
+        const size = (o.fontSize || 0) * Math.abs(o.scaleY || 1) * k;
+        if (t && !SAMPLE_TEXTS.includes(t) && size > bestSize) { best = t; bestSize = size; }
+      }
+      if (o.getObjects && !o.smart) o.getObjects().forEach((c) => walk(c, k * Math.abs(o.scaleY || 1)));
+    };
+    this.canvas.getObjects().forEach((o) => walk(o));
+    if (!best) return;
+    const name = best.length > 60 ? best.slice(0, 58).trim() + '…' : best;
+    if (name === this.design.name) return;
+    this.design.name = name;
+    const input = this.$('[data-name]');
+    if (input && document.activeElement !== input) input.value = name;
+    this.syncPageNumbers(); // "design name" automatic texts follow
+    this.scheduleSave();
   }
 
   snapshot() {
     return {
       pages: this.design.pages.map((p) => ({ ...p })),
-      cur: this.cur, width: this.W, height: this.H, mm: this.design.mm || null,
+      cur: this.cur, width: this.design.width, height: this.design.height, mm: this.design.mm || null,
       doc: JSON.stringify(this.design.doc || null),
     };
   }
@@ -1050,7 +1145,7 @@ export class Editor {
   }
 
   async restore(s) {
-    const dimsChanged = s.width !== this.W || s.height !== this.H;
+    const dimsChanged = s.width !== this.design.width || s.height !== this.design.height;
     // jump to the page the undone/redone change belongs to (page switches are not undo steps)
     const now = this.design.pages;
     let focus = s.cur;
@@ -1073,7 +1168,7 @@ export class Editor {
   undo() {
     if (this._crop) return this.endCrop(false);
     if (this.canvas.getActiveObject()?.isEditing) return;
-    clearTimeout(this._softT);
+    this.flushSoft();
     if (this.history[this.hIndex] && !samePages(this.design.pages, this.history[this.hIndex].pages)) this.pushHistory();
     if (this.hIndex <= 0) return;
     this.hIndex--;
@@ -1082,6 +1177,7 @@ export class Editor {
 
   redo() {
     if (this._crop) return;
+    this.flushSoft();
     if (this.hIndex >= this.history.length - 1) return;
     this.hIndex++;
     this.restore(this.history[this.hIndex]);
@@ -1099,6 +1195,7 @@ export class Editor {
   }
 
   async saveNow() {
+    this.flushSoft();
     clearTimeout(this._saveT);
     if (this._conflict) return; // waiting for the user to choose (see onSaveConflict)
     this.design.updatedAt = Date.now();
@@ -1106,12 +1203,12 @@ export class Editor {
     if (first) this.design.thumb = first;
     try {
       // another tab/window saved this design since we opened it: never overwrite its work silently
-      const stored = await getDesign(this.design.id).catch(() => null);
+      const stored = await getDesignMeta(this.design.id).catch(() => null); // revision only: pages are not read
       if (stored && (stored.rev || 0) > this._rev && !this._forceSave) return this.onSaveConflict(stored);
       this._forceSave = false;
       this.design.rev = Math.max(this._rev, stored?.rev || 0) + 1;
       this._rev = this.design.rev;
-      await saveDesign(JSON.parse(JSON.stringify(this.design)));
+      await saveDesign(this.design); // stored as a copy (pages packed into one Blob, see storage.js)
       this._saveErrShown = false;
       this.updateStatus('saved');
       if (this.hIndex > 0) this.maybeAutoVersion().catch(() => {});
@@ -1169,33 +1266,60 @@ export class Editor {
   }
 
   scheduleThumb(delay = 400) {
+    // the thumbnail belongs to the page on screen *now*: switching pages quickly used to give it to the next page
+    // (and drop the one being left), so pages showed blank or wrong thumbnails
+    const want = this.design.pages[this.cur];
+    if (this._thumbFor && this._thumbFor !== want) this.thumbFromJSON(this._thumbFor);
+    this._thumbFor = want;
     clearTimeout(this._thumbT);
     this._thumbT = setTimeout(() => {
-      const p = this.design.pages[this.cur];
-      if (!p) return;
+      const p = this._thumbFor;
+      this._thumbFor = null;
+      if (!p || !this.design.pages.includes(p)) return;
+      if (p !== this.design.pages[this.cur] || this.loading) return this.thumbFromJSON(p);
       try {
         // with a document setup the thumbnail also shows header/footer/watermark (drawn outside the objects)
-        if (hasDoc(this.design)) { pageThumb(this.design, p, 200).then((u) => { this.thumbs.set(p.id, u); this.renderPages(); }).catch(() => {}); if (this.cur === 0) this.scheduleSave(); return; }
+        if (hasDoc(this.design)) { const json = p.json; pageThumb(this.design, p, 200).then((u) => { this.thumbs.set(p.id, u); this.thumbOf.set(p.id, json); this.renderPages(); }).catch(() => {}); if (this.cur === 0) this.scheduleSave(); return; }
         const m = 200 / (this.W * this.zoom);
         this.thumbs.set(p.id, this.canvas.toDataURL({ format: 'jpeg', quality: 0.75, multiplier: m, left: this.pad, top: this.pad, width: this.W * this.zoom, height: this.H * this.zoom }));
+        this.thumbOf.set(p.id, p.json);
         this.renderPages();
         if (this.cur === 0) this.scheduleSave();
       } catch (e) { /* tainted canvas etc. */ }
     }, delay);
   }
 
+  /**
+   * Thumbnails of the pages that have none (all of them with `again`), one page at a time: making them all at
+   * once decoded every picture of the document together — memory spike and a frozen editor for seconds.
+   */
+  async thumbAllPages(again = false) {
+    const run = (this._thumbRun = (this._thumbRun || 0) + 1);
+    for (const p of this.design.pages.slice()) {
+      if (!this.el.isConnected || run !== this._thumbRun) return; // editor closed / a newer run started
+      if (!again && this.thumbs.has(p.id)) continue;
+      if (p === this.design.pages[this.cur]) { this.scheduleThumb(0); continue; }
+      try { this.thumbs.set(p.id, await pageThumb(this.design, p, 200)); this.renderPages(); } catch { /* skip */ }
+      await new Promise((r) => setTimeout(r, 0));
+    }
+  }
+
   renderPages() {
     this.syncPageNumbers();
+    if (this.scrollMode) this.syncScrollView();
     this.refreshDeco();
     const box = this.$('[data-pages]');
     if (!box) return;
-    const ratio = this.W / this.H;
-    const th = 52;
+    const ratioOf = (p) => { const d = pageDims(this.design, p); return d.width / d.height; };
+    const ratio = ratioOf(this.design.pages[this.cur]);
+    // a phone's page strip is narrow (page tools beside it): smaller thumbnails so the current page and "+" both fit
+    const phone = window.innerWidth < 760;
+    const th = phone ? Math.min(40, Math.round(72 / ratio)) : 52;
     box.innerHTML = this.design.pages.map((p, i) => {
       const t = this.thumbs.get(p.id);
-      return `<button class="page-thumb ${i === this.cur ? 'active' : ''} ${p.hidden ? 'is-hidden' : ''}" data-page="${i}" title="หน้า ${i + 1}${p.title ? ': ' + esc(p.title) : ''}${p.hidden ? ' (ซ่อนอยู่)' : ''}" style="width:${Math.round(th * ratio)}px;height:${th}px">
-        ${t ? `<img src="${t}" alt="">` : ''}<span>${i + 1}${p.hidden ? ' 🚫' : ''}${p.notes ? ' 📝' : ''}</span></button>`;
-    }).join('') + `<button class="page-add" data-act="page-add" title="เพิ่มหน้า" style="height:${th}px">${icon('plus', 20)}</button>`;
+      return `<button class="page-thumb ${i === this.cur ? 'active' : ''} ${p.hidden ? 'is-hidden' : ''}" data-page="${i}" title="หน้า ${i + 1}${p.title ? ': ' + esc(p.title) : ''}${p.hidden ? ' (ซ่อนอยู่)' : ''}${p.locked ? ' (ล็อกอยู่)' : ''}" style="width:${Math.round(th * ratioOf(p))}px;height:${th}px">
+        ${t ? `<img src="${t}" alt="">` : ''}<span>${i + 1}${p.hidden ? ' 🚫' : ''}${p.locked ? ' 🔒' : ''}${p.notes ? ' 📝' : ''}</span></button>`;
+    }).join('') + `<button class="page-add" data-act="page-add" title="เพิ่มหน้า" style="height:${phone ? 40 : th}px">${icon('plus', 20)}</button>`;
     const act = box.querySelector('.active');
     if (act) act.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
@@ -1209,14 +1333,19 @@ export class Editor {
   flushText() {
     const a = this.canvas.getActiveObject();
     if (a && a.isEditing) a.exitEditing();
+    this.flushSoft();
   }
 
   async addPage(json = BLANK_PAGE(), select = true, meta = {}) {
     this.flushText();
-    const p = { id: uid(), json, ...meta };
+    const cp = this.design.pages[this.cur];
+    const size = cp && cp.width ? { width: cp.width, height: cp.height, ...(cp.mm ? { mm: cp.mm } : {}) } : {};
+    const p = { id: uid(), json, ...size, ...meta };
     this.design.pages.splice(this.cur + 1, 0, p);
     if (select) await this.loadPage(this.cur + 1);
-    pageThumb(this.design, p, 200).then((u) => { this.thumbs.set(p.id, u); this.renderPages(); }).catch(() => {});
+    (this._thumbBusy ||= new Set()).add(p.id);
+    const drawnFrom = p.json;
+    pageThumb(this.design, p, 200).then((u) => { this.thumbs.set(p.id, u); this.thumbOf.set(p.id, drawnFrom); this.renderPages(); }).catch(() => {}).finally(() => this._thumbBusy.delete(p.id));
     this.pushHistory();
     this.scheduleSave();
     this.renderPages();
@@ -1276,18 +1405,29 @@ export class Editor {
     const zl = this.$('[data-zoom]');
     if (zl) zl.textContent = Math.round(this.zoom * 100) + '%';
     requestAnimationFrame(() => this.drawRulers());
+    if (this.scrollMode && !this.loading) this.syncScrollView();
   }
 
-  fitZoom() {
+  /** The zoom at which the whole page fits the workspace. */
+  fitZoomValue() {
+    if (this.scrollMode) return this.scrollZoomValue();
     const ws = this.$('[data-ws]');
     const pad = window.innerWidth < 760 ? 24 : 72;
     const reserved = parseFloat(ws.style.paddingBottom) || 0; // room kept free for the phone drawing bar
     const z = Math.min((ws.clientWidth - pad) / this.W, (ws.clientHeight - reserved - pad) / this.H);
-    this.setZoom(z > 0 ? z : 0.3);
+    return z > 0 ? z : 0.3;
+  }
+
+  fitZoom() {
+    this.setZoom(this.fitZoomValue());
   }
 
   // ---------------------------------------------------------------- UI binding
   bindUI() {
+    // scroll view: scrolling to another page edits that page; clicking a page picture opens it
+    const wsEl = this.$('[data-ws]');
+    wsEl.addEventListener('scroll', () => this.onScrollViewScroll(), { passive: true });
+    wsEl.addEventListener('click', (e) => { const sv = e.target.closest('.sv-page'); if (sv) this.scrollViewGoto(+sv.dataset.sv); });
     // inside the editor the right-click menu is ours (like Canva), never the browser's — except in text fields
     // (name box, search, dialogs) where people expect the browser's copy / paste menu
     this.el.addEventListener('contextmenu', (e) => {
@@ -1311,11 +1451,19 @@ export class Editor {
     const name = this.$('[data-name]');
     name.addEventListener('change', () => {
       this.design.name = name.value.trim() || 'งานออกแบบไม่มีชื่อ';
+      this.design.nameAuto = false;
       name.value = this.design.name;
+      this.syncPageNumbers(); // "design name" automatic texts follow
+      this.scheduleThumb(0);
       this.scheduleSave();
     });
     name.addEventListener('keydown', (e) => e.key === 'Enter' && name.blur());
 
+    this.$('[data-folder-upload]').addEventListener('change', async (e) => {
+      const files = [...e.target.files];
+      e.target.value = '';
+      await this.uploadFolder(files);
+    });
     this.$('[data-file-upload]').addEventListener('change', async (e) => {
       const files = [...e.target.files];
       e.target.value = '';
@@ -1429,6 +1577,27 @@ export class Editor {
     return !this.$('[data-panel-box]').classList.contains('hidden');
   }
 
+  /** Keep a picture in "uploads": the (resized) picture as a Blob and a small thumbnail for the panel. */
+  async storeUpload(f, folder = '') {
+    const { url } = await fileToDataURL(f);
+    let thumb = '';
+    try {
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      const k = Math.min(1, 240 / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round((img.naturalWidth || 240) * k));
+      c.height = Math.max(1, Math.round((img.naturalHeight || 240) * k));
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      thumb = c.toDataURL('image/webp', 0.8); // keeps see-through parts, a few KB
+    } catch { /* the panel falls back to the picture itself */ }
+    const rec = { id: uid(), name: f.name, createdAt: Date.now(), thumb, blob: dataURLToBlob(url) };
+    if (folder) rec.folder = folder;
+    await saveUpload(rec);
+    return url;
+  }
+
   async handleFiles(files, addToCanvas) {
     for (const f of files) {
       const heic = /\.(heic|heif)$/i.test(f.name) || /image\/hei[cf]/.test(f.type);
@@ -1437,8 +1606,7 @@ export class Editor {
         continue;
       }
       try {
-        const { url } = await fileToDataURL(f);
-        await saveUpload({ id: uid(), url, name: f.name, createdAt: Date.now() });
+        const url = await this.storeUpload(f);
         if (addToCanvas) await this.addImage(url, f.name.replace(/\.[^.]+$/, ''));
       } catch (err) {
         console.error(err);
@@ -1448,6 +1616,43 @@ export class Editor {
       }
     }
     if (this.panel === 'uploads') this.renderPanel();
+  }
+
+  /**
+   * Every picture in a folder (and its sub-folders), one by one with a progress bar that can be stopped.
+   * The pictures go to "uploads" (not onto the page). Other files are skipped.
+   */
+  async uploadFolder(files) {
+    const isImg = (f) => f.type.startsWith('image/') || /\.(jpe?g|png|webp|gif|svg|bmp|avif)$/i.test(f.name);
+    const path = (f) => f.webkitRelativePath || f.name;
+    const imgs = files.filter(isImg).sort((a, b) => path(a).localeCompare(path(b), 'th', { numeric: true }));
+    const skipped = files.length - imgs.length;
+    if (!imgs.length) return toast(files.length ? 'ไม่พบไฟล์รูปในโฟลเดอร์นี้' : 'โฟลเดอร์ว่าง', 'error');
+    if (imgs.length > 300 && !(await confirmDialog(`โฟลเดอร์นี้มีรูป ${imgs.length} รูป อัปโหลดทั้งหมดเลยไหม? (อาจใช้เวลาหลายนาทีและใช้พื้นที่ในเครื่องมาก)`, 'อัปโหลด'))) return;
+    const folder = (path(imgs[0]).split('/')[0] || '').trim() || 'โฟลเดอร์';
+    const box = h(`<div class="up-progress" role="status" aria-live="polite"><div><b data-t></b><small data-f></small></div><div class="bar"><i data-bar></i></div><button class="btn sm" data-stop>หยุด</button></div>`);
+    this.el.appendChild(box);
+    let stop = false, done = 0, failed = 0;
+    box.querySelector('[data-stop]').onclick = () => { stop = true; box.querySelector('[data-stop]').disabled = true; };
+    const show = (f) => {
+      box.querySelector('[data-t]').textContent = `กำลังอัปโหลด ${done + failed}/${imgs.length} รูป`;
+      box.querySelector('[data-f]').textContent = f ? ' ' + path(f) : '';
+      box.querySelector('[data-bar]').style.width = `${Math.round(((done + failed) / imgs.length) * 100)}%`;
+    };
+    for (const f of imgs) {
+      if (stop) break;
+      show(f);
+      try { await this.storeUpload(f, folder); done++; } catch (e) { console.error(e); failed++; }
+      // let the page breathe between pictures (no long freeze) and show the first ones early
+      await new Promise((r) => setTimeout(r, 0));
+      if (this.panel === 'uploads' && (done === 6 || done % 25 === 0)) this.renderPanel();
+    }
+    show(null);
+    box.remove();
+    this._upFolder = folder;
+    if (this.panel !== 'uploads') this.openPanel('uploads'); else this.renderPanel();
+    const extra = [skipped ? `ข้ามไฟล์ที่ไม่ใช่รูป ${skipped} ไฟล์` : '', failed ? `อ่านไม่ได้ ${failed} ไฟล์` : '', stop ? 'หยุดกลางทาง' : ''].filter(Boolean).join(' · ');
+    toast(`อัปโหลด ${done} รูปจากโฟลเดอร์ “${folder}” แล้ว${extra ? ` (${extra})` : ''}`, failed ? 'error' : 'ok', 4500);
   }
 
   async onPaste(e) {
@@ -1494,6 +1699,7 @@ export class Editor {
         return this.ctxAction({ b: 'toggle:bold', i: 'toggle:italic', u: 'toggle:underline' }[k]);
       }
       if (mod && e.shiftKey && k === 'l' && a) { e.preventDefault(); return this.toggleLock(); }
+      if (e.altKey && e.shiftKey && !mod && e.code === 'KeyL') { e.preventDefault(); return this.togglePageLock(); }
       if (mod && k === 's') { e.preventDefault(); this.saveNow(); return toast('บันทึกแล้ว'); }
       if (mod && k === 'c') { if (a) { e.preventDefault(); this.copy(); } return; }
       if (mod && k === 'x') { if (a) { e.preventDefault(); this.copy().then(() => this.deleteSelection()); } return; }
@@ -1530,7 +1736,7 @@ export class Editor {
       case 'undo': return this.undo();
       case 'redo': return this.redo();
       case 'export': return this.openExport();
-      case 'print': toast('กำลังเตรียมพิมพ์…'); return printDesign(this.design);
+      case 'print': return this.printChecked();
       case 'present': return this.present();
       case 'resize': return this.openResize();
       case 'file-menu': return this.openFileMenu(btn);
@@ -1545,7 +1751,9 @@ export class Editor {
       case 'page-right': return this.movePage(1);
       case 'page-hide': return this.togglePageHidden();
       case 'page-notes': return this.openPageNotes();
+      case 'page-lock': return this.togglePageLock();
       case 'page-grid': return this.openPageGrid();
+      case 'view-scroll': return this.toggleScrollView();
       default:
         if (this.ctxAction(act, btn) !== false) return;
         if (this.panelAction(act, btn) !== false) return;
@@ -1572,6 +1780,8 @@ export class Editor {
         <button data-m="clear-guides">🧹 ล้างเส้นไกด์หน้านี้</button>
         <button data-m="bleed">✂️ ${this.showBleed ? 'ซ่อน' : 'แสดง'}ระยะตัดตก (งานพิมพ์)</button>
         <button data-m="margins">📐 ${this.showMargins ? 'ซ่อน' : 'แสดง'}ระยะขอบปลอดภัย</button>
+        <button data-m="view-scroll">📜 ${this.scrollMode ? 'กลับเป็นมุมมองทีละหน้า' : 'มุมมองเลื่อนดูทุกหน้าต่อกัน (แบบ Word)'}</button>
+        <button data-m="preflight">✅ ตรวจงานก่อนส่งออก</button>
         <button data-m="shortcuts">⌨️ ปุ่มลัดคีย์บอร์ด</button>
       </div>`, { key: 'file' });
     el.onclick = async (e) => {
@@ -1585,7 +1795,9 @@ export class Editor {
       if (m === 'save-project') exportDesign(this.design, { format: 'json', pages: [] });
       if (m === 'open-project') this.$('[data-file-project]').click();
       if (m === 'export') this.openExport();
-      if (m === 'print') printDesign(this.design);
+      if (m === 'print') this.printChecked();
+      if (m === 'preflight') this.openPreflight();
+      if (m === 'view-scroll') this.toggleScrollView();
       if (m === 'shortcuts') this.showShortcuts();
       if (m === 'present') this.present();
       if (m === 'find') this.openFindReplace();
@@ -1613,7 +1825,9 @@ export class Editor {
   // ---------------------------------------------------------------- object helpers
   applyLock(o) {
     const l = !!o.locked;
-    o.set({ lockMovementX: l, lockMovementY: l, lockScalingX: l, lockScalingY: l, lockRotation: l, hasControls: !l, editable: !l });
+    // automatic texts (page number, table of contents, date/name/count) are never typed into, locked or not
+    const auto = !!(o.autoPage || o.autoToc || o.autoText);
+    o.set({ lockMovementX: l, lockMovementY: l, lockScalingX: l, lockScalingY: l, lockRotation: l, hasControls: !l, editable: !l && !auto });
   }
 
   defaultName(o) {
@@ -1631,6 +1845,7 @@ export class Editor {
   }
 
   addObject(o, { center = true, select = true } = {}) {
+    if (this.blockLocked()) return o;
     if (!o.name) o.set('name', this.defaultName(o));
     if (center) {
       o.setPositionByOrigin(new Point(this.W / 2, this.H / 2), 'center', 'center');
@@ -1684,6 +1899,7 @@ export class Editor {
   }
 
   async setBackgroundImage(src) {
+    if (this.blockLocked()) return;
     try {
       const img = await FabricImage.fromURL(src, { crossOrigin: 'anonymous' });
       const k = Math.max(this.W / img.width, this.H / img.height);
@@ -1698,6 +1914,7 @@ export class Editor {
   }
 
   setBackground(v) {
+    if (this.blockLocked()) return;
     if (Array.isArray(v)) this.canvas.backgroundColor = pageGradient(v[0], v[1], this.W, this.H);
     else this.canvas.backgroundColor = v;
     this.canvas.backgroundImage = null;
@@ -1730,6 +1947,7 @@ export class Editor {
   }
 
   async paste({ shared = true, source = null } = {}) {
+    if (this.blockLocked()) return;
     if (!source && shared) await this.loadSharedClipboard();
     const src = source || this.clipboard;
     if (!src) return;
@@ -1768,6 +1986,7 @@ export class Editor {
   }
 
   selectAll() {
+    if (this.pageLocked()) return;
     const objs = this.canvas.getObjects().filter((o) => o.visible && !o.locked);
     if (!objs.length) return;
     this.canvas.discardActiveObject();
@@ -1920,6 +2139,14 @@ export class Editor {
     return 'shape';
   }
 
+  /** Compact toolbar (icons only) when the full one does not fit, so delete / lock / duplicate never end up off-screen. */
+  fitCtx() {
+    const bar = this.$('[data-ctx]');
+    if (!bar) return;
+    bar.classList.remove('compact');
+    if (bar.scrollWidth > bar.clientWidth + 1) bar.classList.add('compact');
+  }
+
   renderCtx() {
     const bar = this.$('[data-ctx]');
     if (!bar) return;
@@ -1956,11 +2183,15 @@ export class Editor {
         <button class="tool" data-act="crop-cancel" title="ยกเลิก (Esc)"><span>ยกเลิก</span></button>
         <button class="btn primary sm" data-act="crop-done" title="เสร็จสิ้น (Enter)">เสร็จสิ้น</button>`;
       bar.dataset.kind = 'crop';
+      this.fitCtx();
       const zr = bar.querySelector('[data-crop-zoom]');
       zr.addEventListener('input', () => { const z = this.cropZoom(+zr.value / 100); if (z && Math.abs(z * 100 - +zr.value) > 1) zr.value = Math.round(z * 100); });
       return;
     }
-    if (kind === 'page') {
+    if (kind === 'page' && this.pageLocked()) {
+      html = `<span class="ctx-label">🔒 หน้านี้ล็อกอยู่ แก้ไขไม่ได้</span><span class="grow"></span>
+        <button class="tool" data-act="page-lock" title="ปลดล็อกหน้านี้ (Alt+Shift+L)">${icon('unlock', 18)}<span>ปลดล็อกหน้า</span></button>`;
+    } else if (kind === 'page') {
       const bg = this.canvas.backgroundImage ? 'transparent' : this.canvas.backgroundColor;
       html = `${sw('bg', bg, 'สีพื้นหลัง')}<span class="ctx-label">สีพื้นหลัง</span>
         ${this.canvas.backgroundImage ? `<button class="tool" data-act="bg-remove-image">${icon('close', 16)}<span>ลบภาพพื้นหลัง</span></button>` : ''}
@@ -2065,6 +2296,7 @@ export class Editor {
     }
     bar.innerHTML = html;
     bar.dataset.kind = kind;
+    this.fitCtx();
 
     const fs = bar.querySelector('[data-fs]');
     if (fs) fs.addEventListener('change', () => this.setProp('fontSize', Math.max(1, +fs.value || 1)));
@@ -2165,6 +2397,8 @@ export class Editor {
     else if (prop === 'shapeFill') cur = a?.getObjects?.()[0]?.fill;
     else if (prop === 'textFill') cur = a?.getObjects?.()[1]?.fill;
     else if (prop === 'shadow') cur = a?.shadow?.color;
+    // several objects selected: show the colour of the first one that has a fill (the selection box itself has none)
+    else if (a?.type === 'activeselection') cur = a.getObjects().find((o) => !isImage(o) && o.type !== 'group' && o[prop] !== undefined)?.[prop];
     else cur = a?.[prop];
     const allowNone = prop === 'stroke' || prop === 'textBackgroundColor' || prop === 'fill';
     const iconTarget = prop === 'iconColor' ? a : null;
@@ -2183,7 +2417,7 @@ export class Editor {
         ${allowGrad ? `<div class="cp-title">ไล่เฉดสี</div><div class="swatches">${GRADS.map((g, i) => `<button class="sw" data-g="${i}" style="background:linear-gradient(135deg,${g[0]},${g[1]})"></button>`).join('')}</div>` : ''}
         <div class="cp-custom">
           <input type="color" data-picker value="${toHex(typeof cur === 'string' ? cur : '#7c5cff')}" aria-label="เลือกสีเอง" />
-          <input class="input" data-hex value="${typeof cur === 'string' ? esc(cur) : ''}" placeholder="#RRGGBB" aria-label="รหัสสี" />
+          <input class="input" data-hex value="${typeof cur === 'string' && cur ? esc(/^(rgba|hsla)\(/i.test(cur) ? cur : toHex(cur)) : ''}" placeholder="#RRGGBB" aria-label="รหัสสี" />
         </div>
       </div>`, { key: isBg ? 'color-bg' : 'color' });
     const apply = (v, final = true) => {
@@ -2253,7 +2487,7 @@ export class Editor {
 
   openPop(kind, btn) {
     const a = this.canvas.getActiveObject();
-    if (!a && kind !== 'opacity') return;
+    if (!a) return; // every one of these popovers works on the selected object
     if (kind === 'font') return this.openFontPopover(btn);
     if (kind === 'opacity') {
       const el = popover(btn, `<div class="pad"><label class="slider-row">ความโปร่งใส <input type="range" min="0" max="100" value="${Math.round((a.opacity ?? 1) * 100)}" data-r><output>${Math.round((a.opacity ?? 1) * 100)}</output></label></div>`, { key: 'opacity', align: 'right' });
@@ -2668,7 +2902,10 @@ export class Editor {
     const n = this.design.pages.length, p = this.design.pages[this.cur];
     return [['page-dup', 'ทำสำเนาหน้านี้'], ['page-add', 'เพิ่มหน้าใหม่'], ['-'],
       ...(this.cur > 0 ? [['page-left', 'เลื่อนหน้าไปทางซ้าย']] : []), ...(this.cur < n - 1 ? [['page-right', 'เลื่อนหน้าไปทางขวา']] : []),
-      ['page-hide', p && p.hidden ? 'แสดงหน้านี้' : 'ซ่อนหน้านี้'], ['page-notes', 'ชื่อหน้าและโน้ต'], ['-'],
+      ['page-hide', p && p.hidden ? 'แสดงหน้านี้' : 'ซ่อนหน้านี้'], ['page-lock', p && p.locked ? 'ปลดล็อกหน้านี้' : 'ล็อกหน้านี้'], ['page-notes', 'ชื่อหน้าและโน้ต'], ['-'],
+      ...(this.W !== this.H ? [['page-orient', this.W > this.H ? 'เปลี่ยนหน้านี้เป็นแนวตั้ง' : 'เปลี่ยนหน้านี้เป็นแนวนอน']] : []), ['page-size', 'ขนาดหน้านี้…'],
+      ['page-style-copy', 'คัดลอกสไตล์หน้า (พื้นหลัง)'], ...(this._pageStyle ? [['page-style-paste', 'วางสไตล์หน้า'], ['page-style-all', 'วางสไตล์หน้าให้ทุกหน้า']] : []),
+      ['page-download', 'ดาวน์โหลดหน้านี้'], ['-'],
       ...(n > 1 ? [['page-del', 'ลบหน้านี้']] : [])];
   }
 
@@ -2680,6 +2917,13 @@ export class Editor {
     if (m === 'page-right') return this.movePage(1);
     if (m === 'page-hide') return this.togglePageHidden();
     if (m === 'page-notes') return this.openPageNotes();
+    if (m === 'page-lock') return this.togglePageLock();
+    if (m === 'page-orient') return this.togglePageOrientation();
+    if (m === 'page-size') return this.openResize({ page: true });
+    if (m === 'page-style-copy') return this.copyPageStyle();
+    if (m === 'page-style-paste') return this.pastePageStyle(false);
+    if (m === 'page-style-all') return this.pastePageStyle(true);
+    if (m === 'page-download') return this.openExport({ pages: 'cur' });
   }
 
   /** Right-click on a page thumbnail: go to that page and show the page menu there. */
@@ -2708,6 +2952,8 @@ export class Editor {
       requestAnimationFrame(() => (this.syncDrawRoom() ? this.fitZoom() : this.fitZoomIfNeeded()));
       return;
     }
+    // a different panel opens at its top (search box / tabs), not at the scroll position of the previous one
+    if (name !== this.panel) this.$('[data-panel-body]').scrollTop = 0;
     this.panel = name;
     box.classList.remove('hidden');
     this.renderPanel();
@@ -2740,27 +2986,65 @@ export class Editor {
     this.$('[data-panel-box]')?.classList.toggle('draw-compact', p === 'draw');
     if (p === 'outline') {
       this.renderOutline(body);
+    } else if (p === 'templates' && this._tplDeck != null && TEMPLATES[this._tplDeck]) {
+      // one multi-page template (a deck): use all its pages, or add the page you want
+      const i = this._tplDeck, t = TEMPLATES[i], n = templatePageCount(t);
+      body.innerHTML = `<div class="el-view">
+        <div class="el-view-head"><button class="icon-btn" data-act="tpl-back" title="กลับไปเทมเพลตทั้งหมด">${icon('left', 20)}</button><b>${esc(t.name)}</b><small class="hint">${n} หน้า</small></div>
+        <button class="btn primary full" data-act="tpl-all:${i}">ใช้ทั้ง ${n} หน้า</button>
+        <button class="btn full" data-act="tpl-style:${i}" title="เปลี่ยนสีและฟอนต์ของงานที่ทำอยู่ให้เป็นแบบชุดนี้ ตำแหน่งและข้อความคงเดิม">🎨 ใช้แค่สไตล์ของชุดนี้ (สี + ฟอนต์)</button>
+        <p class="hint">หรือคลิกหน้าที่ต้องการเพื่อเพิ่มทีละหน้า (ถ้าหน้านี้มีของอยู่แล้วจะเพิ่มเป็นหน้าใหม่)</p>
+        <div class="tpl-grid">${t.pages.map((pn, k) => `<button class="tpl" data-act="tpl-page:${i}:${k}" title="${esc(t.name)} · ${esc(pn)}"><div class="tpl-img" data-tpl-img="${i}:${k}" style="aspect-ratio:${this.W}/${this.H}"><i class="tpl-badge">${k + 1}</i></div><span>${k + 1}. ${esc(pn)}</span></button>`).join('')}</div></div>`;
+      this.renderTemplateThumbs();
     } else if (p === 'templates') {
-      body.innerHTML = `<p class="hint">คลิกเทมเพลตเพื่อใช้กับหน้านี้ (ถ้าหน้ามีของอยู่แล้วจะเพิ่มเป็นหน้าใหม่) ทุกเทมเพลตปรับตามขนาดงานอัตโนมัติ</p>
-        <input class="input full search" data-tpl-search placeholder="ค้นหาเทมเพลต เช่น ใบงาน, เมนู, ไทม์ไลน์ (${TEMPLATES.length} แบบ)" aria-label="ค้นหาเทมเพลต" />
-        <div class="chip-row" data-tpl-cats>${TEMPLATE_CATEGORIES.map((c, i) => `<button class="chip ${i === 0 ? 'on' : ''}" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}</div>
-        <div class="tpl-grid">${TEMPLATES.map((t, i) => [t, i]).sort((a, b) => !!b[0].pro - !!a[0].pro).map(([t, i]) => `<button class="tpl" data-act="tpl:${i}" data-cat="${esc(t.cat || '')}" title="${esc(t.name)} · ${esc(t.cat || '')}"><div class="tpl-img" data-tpl-img="${i}" style="aspect-ratio:${this.W}/${this.H}"></div><span>${esc(t.name)}</span></button>`).join('')}</div>
+      const st = (this._tplFilter ||= { q: '', cat: 'ทั้งหมด' });
+      const styleMode = this._tplMode === 'style';
+      body.innerHTML = `<div class="chip-row tpl-mode" data-tpl-mode role="radiogroup" aria-label="คลิกเทมเพลตแล้ว">
+          <button class="chip ${styleMode ? '' : 'on'}" data-mode="apply" role="radio" aria-checked="${!styleMode}">ใส่เทมเพลต</button>
+          <button class="chip ${styleMode ? 'on' : ''}" data-mode="style" role="radio" aria-checked="${styleMode}">🎨 ใช้แค่สไตล์ (สี + ฟอนต์)</button></div>
+        <p class="hint">${styleMode
+          ? 'คลิกเทมเพลตเพื่อเปลี่ยน<b>สีและฟอนต์</b>ของงานทั้งงานให้เป็นแบบเทมเพลตนั้น ตำแหน่ง ข้อความ และรูปคงเดิม (สีขาว ดำ เทาไม่เปลี่ยน · หน้าที่ล็อกไม่เปลี่ยน · เลิกทำได้)'
+          : 'คลิกเทมเพลตเพื่อใช้กับหน้านี้ (ถ้าหน้ามีของอยู่แล้วจะเพิ่มเป็นหน้าใหม่) เทมเพลตหลายหน้าคลิกเพื่อดูทุกหน้าในชุด ทุกเทมเพลตปรับตามขนาดงานอัตโนมัติ'}</p>
+        <input class="input full search" data-tpl-search value="${esc(st.q)}" placeholder="ค้นหาเทมเพลต เช่น ใบงาน, เมนู, ไทม์ไลน์ (${TEMPLATES.length} แบบ)" aria-label="ค้นหาเทมเพลต" />
+        <div class="chip-row" data-tpl-cats>${TEMPLATE_CATEGORIES.map((c) => `<button class="chip ${c === st.cat ? 'on' : ''}" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+        <div class="tpl-grid">${TEMPLATES.map((t, i) => [t, i]).sort((a, b) => !!b[0].pro - !!a[0].pro).map(([t, i]) => {
+          const n = templatePageCount(t);
+          // a deck is found by the names of its pages too ("วัตถุประสงค์" finds ข้อเสนอโครงการ)
+          const title = `${t.name} · ${t.cat || ''}${n > 1 ? ` · ${n} หน้า: ${t.pages.join(', ')}` : ''}`;
+          return `<button class="tpl" data-act="tpl:${i}" data-cat="${esc(t.cat || '')}" title="${esc(title)}"><div class="tpl-img" data-tpl-img="${i}" style="aspect-ratio:${this.W}/${this.H}">${n > 1 ? `<i class="tpl-badge">${n} หน้า</i>` : ''}</div><span>${esc(t.name)}</span></button>`;
+        }).join('')}</div>
         <p class="empty" data-tpl-empty hidden>ไม่พบเทมเพลตที่ค้นหา</p>`;
-      let cat = 'ทั้งหมด';
+      if (!styleMode) listOrgTemplates().then((orgs) => {
+        if (!orgs.length || this.panel !== 'templates' || this._tplDeck != null || this._tplMode === 'style') return;
+        const row = document.createElement('div');
+        row.className = 'org-sec';
+        row.innerHTML = `<div class="sec-title">⭐ เทมเพลตองค์กร</div><div class="org-grid">${orgCardsHTML(orgs, { del: false })}</div>`;
+        const search = body.querySelector('[data-tpl-search]');
+        if (search) search.before(row);
+      }).catch(() => {});
       const filter = () => {
-        const q = body.querySelector('[data-tpl-search]').value.trim().toLowerCase();
+        const q = (st.q = body.querySelector('[data-tpl-search]').value).trim().toLowerCase();
         let n = 0;
-        body.querySelectorAll('.tpl').forEach((b) => { b.hidden = (cat !== 'ทั้งหมด' && b.dataset.cat !== cat) || (q && !b.title.toLowerCase().includes(q)); if (!b.hidden) n++; });
+        body.querySelectorAll('.tpl').forEach((b) => { b.hidden = (st.cat !== 'ทั้งหมด' && b.dataset.cat !== st.cat) || (q && !b.title.toLowerCase().includes(q)); if (!b.hidden) n++; });
         body.querySelector('[data-tpl-empty]').hidden = n > 0;
       };
       body.querySelector('[data-tpl-search]').addEventListener('input', filter);
+      body.querySelector('[data-tpl-mode]').addEventListener('click', (e) => {
+        const b = e.target.closest('[data-mode]');
+        if (!b || (b.dataset.mode === 'style') === styleMode) return;
+        this._tplMode = b.dataset.mode;
+        const top = this.$('[data-panel-body]').scrollTop;
+        this.renderPanel();
+        this.$('[data-panel-body]').scrollTop = top;
+      });
       body.querySelector('[data-tpl-cats]').addEventListener('click', (e) => {
         const c = e.target.closest('[data-cat]');
         if (!c) return;
-        cat = c.dataset.cat;
+        st.cat = c.dataset.cat;
         body.querySelectorAll('[data-tpl-cats] .chip').forEach((x) => x.classList.toggle('on', x === c));
         filter();
       });
+      filter();
       this.renderTemplateThumbs();
     } else if (p === 'elements') {
       const gfx = this._gfx || null;
@@ -2847,6 +3131,8 @@ export class Editor {
         <div class="sec-title">เลขหน้าอัตโนมัติ (วางเองบนหน้า)</div>
         <div class="grid2"><button class="btn sm" data-act="pagenum:n"># เลขหน้า</button><button class="btn sm" data-act="pagenum:nN"># หน้า / ทั้งหมด</button></div>
         <button class="btn sm full" data-act="toc-add">☰ สารบัญอัตโนมัติ</button>
+        <div class="sec-title">ข้อความอัตโนมัติ (เปลี่ยนเอง)</div>
+        <div class="grid2">${AUTO_TEXTS.map(([k, l, d]) => `<button class="btn sm" data-act="autotext:${k}" title="${esc(d)}">${esc(l)}</button>`).join('')}</div>
         <div class="sec-title">ชุดข้อความสำเร็จรูป</div>
         <div class="combo-grid">
           <button class="combo" data-act="combo:0"><b style="font-family:Kanit;font-weight:700;text-shadow:2px 3px 6px rgba(0,0,0,.3)">ลดราคา!</b></button>
@@ -2860,15 +3146,27 @@ export class Editor {
         </div>`;
       linkAllFonts();
     } else if (p === 'uploads') {
-      const ups = (await listUploads()).filter((u) => !u.brand);
+      const all = (await listUploads()).filter((u) => !u.brand);
       if (this.panel !== 'uploads') return;
+      const folders = [...new Set(all.map((u) => u.folder).filter(Boolean))];
+      if (this._upFolder && !folders.includes(this._upFolder)) this._upFolder = null;
+      const ups = this._upFolder ? all.filter((u) => u.folder === this._upFolder) : all;
       body.innerHTML = `
         <button class="btn primary full" data-act="upload">${icon('upload', 18)} อัปโหลดรูปภาพ</button>
+        <button class="btn full" data-act="upload-folder" title="เลือกโฟลเดอร์ แล้วอัปโหลดทุกรูปในนั้น (รวมโฟลเดอร์ย่อย)">📁 อัปโหลดทั้งโฟลเดอร์</button>
         <p class="hint">หรือลากไฟล์รูปมาวางบนผืนงาน / กด Ctrl+V เพื่อวางรูปจากคลิปบอร์ด รูปจะเก็บไว้ในเบราว์เซอร์นี้</p>
-        <div class="up-grid">${ups.map((u) => `<div class="up"><button class="up-img" data-act="up-add:${u.id}"><img src="${u.url}" alt="" loading="lazy"></button><button class="up-del" data-act="up-del:${u.id}" title="ลบ">${icon('close', 14)}</button></div>`).join('') || '<p class="empty">ยังไม่มีรูปที่อัปโหลด</p>'}</div>`;
-      this._uploads = ups;
+        ${folders.length ? `<div class="chip-row" data-up-folders><button class="chip ${this._upFolder ? '' : 'on'}" data-up-folder="">ทั้งหมด (${all.length})</button>${folders.map((f) => `<button class="chip ${f === this._upFolder ? 'on' : ''}" data-up-folder="${esc(f)}">📁 ${esc(f)} (${all.filter((u) => u.folder === f).length})</button>`).join('')}</div>` : ''}
+        <div class="up-grid">${ups.map((u) => `<div class="up"><button class="up-img" data-act="up-add:${u.id}" title="${esc(u.name || '')}"><img src="${u.thumb || u.url || ''}" alt="${esc(u.name || '')}" loading="lazy"></button><button class="up-del" data-act="up-del:${u.id}" title="ลบ">${icon('close', 14)}</button></div>`).join('') || '<p class="empty">ยังไม่มีรูปที่อัปโหลด</p>'}</div>`;
+      this._uploads = all;
+      body.querySelector('[data-up-folders]')?.addEventListener('click', (e) => {
+        const c = e.target.closest('[data-up-folder]');
+        if (!c) return;
+        this._upFolder = c.dataset.upFolder || null;
+        this.renderPanel();
+      });
     } else if (p === 'brand') {
       const logos = (await listUploads()).filter((u) => u.brand);
+      const orgs = await listOrgTemplates();
       if (this.panel !== 'brand') return;
       const cols = this.brandColors(), bf = this.brandFonts();
       const fontOpts = (cur) => `<option value="">— ไม่กำหนด —</option>` + ['ไทย', 'อังกฤษ'].map((g) => `<optgroup label="${g === 'ไทย' ? 'รองรับภาษาไทย' : 'ภาษาอังกฤษ'}">${FONTS.filter((f) => f[2] === g).map(([f]) => `<option ${f === cur ? 'selected' : ''}>${esc(f)}</option>`).join('')}</optgroup>`).join('');
@@ -2887,7 +3185,17 @@ export class Editor {
         <div class="sec-title">โลโก้</div>
         <button class="btn full" data-act="brand-logo-upload">${icon('upload', 18)} อัปโหลดโลโก้</button>
         <input type="file" accept="image/*" multiple hidden data-brand-logo-file />
-        <div class="up-grid logos">${logos.map((u) => `<div class="up"><button class="up-img" data-act="logo-add:${u.id}" title="${esc(u.name || 'โลโก้')}"><img src="${u.url}" alt="${esc(u.name || 'โลโก้')}" loading="lazy"></button><button class="up-del" data-act="up-del:${u.id}" title="ลบโลโก้">${icon('close', 14)}</button></div>`).join('') || '<p class="empty">ยังไม่มีโลโก้</p>'}</div>`;
+        <div class="up-grid logos">${logos.map((u) => `<div class="up"><button class="up-img" data-act="logo-add:${u.id}" title="${esc(u.name || 'โลโก้')}"><img src="${u.url}" alt="${esc(u.name || 'โลโก้')}" loading="lazy"></button><button class="up-del" data-act="up-del:${u.id}" title="ลบโลโก้">${icon('close', 14)}</button></div>`).join('') || '<p class="empty">ยังไม่มีโลโก้</p>'}</div>
+        <div class="sec-title">เทมเพลตองค์กร</div>
+        <button class="btn full" data-act="org-save">⭐ บันทึกงานนี้เป็นเทมเพลตองค์กร</button>
+        <p class="hint">ทุกคนในเครื่องนี้เริ่มงานจากเทมเพลตเดียวกันได้ (อยู่ในแผงเทมเพลตและหน้าแรกด้วย)</p>
+        <div class="org-grid" data-org-grid>${orgCardsHTML(orgs) || '<p class="empty">ยังไม่มีเทมเพลตองค์กร</p>'}</div>
+        <div class="sec-title">ย้ายชุดแบรนด์ไปเครื่องอื่น</div>
+        <div class="grid2"><button class="btn sm" data-act="brand-export">⬇ ส่งออกชุดแบรนด์</button><button class="btn sm" data-act="brand-import">⬆ นำเข้าชุดแบรนด์</button></div>
+        <p class="hint">ไฟล์ .lai-brand.json รวมสี ฟอนต์ โลโก้ และเทมเพลตองค์กร นำเข้าที่เครื่องอื่นแล้วจะเพิ่มเข้าไป ของเดิมไม่หาย</p>
+        <input type="file" accept=".json,application/json" hidden data-brand-kit-file />`;
+      const kf = body.querySelector('[data-brand-kit-file]');
+      kf.addEventListener('change', async () => { const f = kf.files[0]; kf.value = ''; if (f) await this.importBrandKit(f); });
       this._logos = logos;
       const ci = body.querySelector('[data-brand-color-input]');
       ci.addEventListener('change', () => { this.addBrandColor(ci.value.toLowerCase()); this.renderPanel(); });
@@ -2911,6 +3219,7 @@ export class Editor {
     } else if (p === 'photos') {
       const tab = this._photoTab || 'photos';
       const lib = await loadPhotos();
+      if (this.panel !== 'photos') return; // another panel was opened while the library loaded
       const cat = this._photoCat || '';
       const q = (this._photoQ || '').trim().toLowerCase();
       body.innerHTML = `
@@ -3012,18 +3321,19 @@ export class Editor {
       if (busy) return;
       busy = true;
       while (queue.length) {
-        const i = queue.shift();
+        const i = queue.shift(); // "<template>" or "<template>:<page>"
         const el = this.$(`[data-tpl-img="${i}"]`);
         if (!el) continue;
         if (!cache[i]) {
-          const t = TEMPLATES[i];
+          const [ti, pi = 0] = String(i).split(':').map(Number);
+          const t = TEMPLATES[ti];
           await loadTemplatePage(t);
           await ensureFonts(templateFonts(t));
-          const { objects, background } = buildTemplate(t, W, H);
+          const { objects, background } = buildTemplate(t, W, H, pi);
           const json = { version: '6.9.1', objects: objects.map((o) => o.toObject()), background: background.toObject ? background.toObject() : background };
           try {
             const sc = await renderPage(this.design, json);
-            cache[i] = sc.toDataURL({ format: 'jpeg', quality: 0.8, multiplier: 260 / W });
+            cache[i] = await canvasObjectURL(sc, { format: 'jpeg', quality: 0.8, multiplier: 260 / W });
             sc.dispose();
           } catch (e) { console.error(e); continue; }
         }
@@ -3036,7 +3346,7 @@ export class Editor {
       for (const en of entries) {
         if (!en.isIntersecting) continue;
         io.unobserve(en.target);
-        const i = +en.target.dataset.tplImg;
+        const i = en.target.dataset.tplImg;
         if (cache[i]) { en.target.style.backgroundImage = `url(${cache[i]})`; en.target.dataset.ready = '1'; } else queue.push(i);
       }
       pump();
@@ -3046,27 +3356,80 @@ export class Editor {
     this._tplObserver = io;
   }
 
-  async applyTemplate(i) {
-    const t = TEMPLATES[i];
+  /**
+   * Use template `i` (its position, or its id such as 'proposal'). A multi-page template (deck) puts all
+   * its pages in, in order; `p` picks one page of it. The first page goes on the current page when that is
+   * empty, the others are added as new pages after it.
+   */
+  /** Colours and fonts of a template on the whole design; layout, text and pictures stay. One undo step. */
+  async applyTemplateStyle(i) {
+    const t = TEMPLATES[templateIndex(i)];
+    if (!t) return;
+    toast('กำลังใช้สไตล์เทมเพลต…');
+    await loadTemplatePage(t);
+    const W = this.W, H = this.H;
+    const all = { objects: [], background: null };
+    for (let k = 0; k < templatePageCount(t); k++) {
+      const { objects, background } = buildTemplate(t, W, H, k);
+      all.objects.push(...objects.map((o) => o.toObject(EXTRA)));
+      if (k === 0) all.background = background && background.toObject ? background.toObject() : background;
+    }
+    const style = extractStyle(all, W, H);
+    this.flushText();
+    this.design.pages[this.cur].json = this.serialize();
+    const targets = this.design.pages.filter((p) => !p.locked).map((p) => ({ page: p, json: p.json, ...pageDims(this.design, p) }));
+    const skipped = this.design.pages.length - targets.length;
+    const r = applyStyle(targets, style);
+    if (!r.pages) return toast(`งานนี้ใช้สีและฟอนต์แบบเทมเพลต "${t.name}" อยู่แล้ว`);
+    targets.forEach((x) => { x.page.json = x.json; });
+    await Promise.race([ensureFonts([style.heading, style.body].filter(Boolean)), new Promise((res) => setTimeout(res, 3000))]);
+    await this.loadPage(this.cur);
+    this.pushHistory();
+    this.scheduleSave();
+    this.thumbs.clear();
+    this.thumbAllPages(true);
+    const parts = [r.colors ? `สี ${r.colors} สี` : 'สีคงเดิม (เทมเพลตไม่มีสีหลัก)', style.heading ? `ฟอนต์ ${style.heading}${style.body && style.body !== style.heading ? ' / ' + style.body : ''}` : ''].filter(Boolean);
+    toast(`ใช้สไตล์ "${t.name}" แล้ว: ${parts.join(' · ')}${skipped ? ` · ข้ามหน้าที่ล็อก ${skipped} หน้า` : ''} (Ctrl+Z เพื่อย้อน)`, 'ok', 4500);
+    if (window.innerWidth < 760) this.openPanel(null);
+  }
+
+  async applyTemplate(i, p) {
+    const t = TEMPLATES[templateIndex(i)];
+    if (!t) throw new Error('no template ' + i);
+    const n = templatePageCount(t);
+    const which = p === undefined || p === null ? [...Array(n).keys()] : [Math.max(0, Math.min(n - 1, +p))];
     toast('กำลังใช้เทมเพลต…');
     await loadTemplatePage(t);
     await Promise.race([ensureFonts(templateFonts(t)), new Promise((r) => setTimeout(r, 3000))]);
-    const { objects, background } = buildTemplate(t, this.W, this.H);
-    const json = JSON.stringify({ version: '6.9.1', objects: objects.map((o) => o.toObject(EXTRA)), background: background.toObject ? background.toObject() : background });
-    if (this.canvas.getObjects().length === 0) {
-      this.design.pages[this.cur].json = json;
-      await this.loadPage(this.cur);
-      this.pushHistory();
-      this.scheduleSave();
-      this.scheduleThumb(0);
-    } else {
-      await this.addPage(json);
-      toast('เพิ่มเทมเพลตเป็นหน้าใหม่แล้ว');
+    const jsons = which.map((k) => {
+      const { objects, background } = buildTemplate(t, this.W, this.H, k);
+      return JSON.stringify({ version: '6.9.1', objects: objects.map((o) => o.toObject(EXTRA)), background: background.toObject ? background.toObject() : background });
+    });
+    let added = 0;
+    for (const [k, json] of jsons.entries()) {
+      if (k === 0 && this.canvas.getObjects().length === 0 && !this.pageLocked()) {
+        this.design.pages[this.cur].json = json;
+        await this.loadPage(this.cur);
+        this.pushHistory();
+        this.scheduleSave();
+        this.scheduleThumb(0);
+      } else {
+        await this.addPage(json);
+        added++;
+      }
     }
+    if (jsons.length > 1) {
+      // the live-canvas thumbnail only follows the page on screen: draw every page this deck filled
+      const filled = this.design.pages.slice(this.cur - jsons.length + 1, this.cur + 1);
+      for (const pg of filled) pageThumb(this.design, pg, 200).then((u) => { this.thumbs.set(pg.id, u); this.renderPages(); }).catch(() => {});
+      toast(`ใส่เทมเพลต "${t.name}" ครบ ${jsons.length} หน้าแล้ว`);
+    }
+    else if (added) toast('เพิ่มเทมเพลตเป็นหน้าใหม่แล้ว');
     if (window.innerWidth < 760) this.openPanel(null);
   }
 
   setDrawing(on) {
+    if (on && this.blockLocked()) return;
     const c = this.canvas;
     c.isDrawingMode = on;
     if (on) {
@@ -3093,7 +3456,16 @@ export class Editor {
     const [k, arg] = act.split(/:(.*)/s);
     const objAt = (i) => this.canvas.getObjects()[+i];
     switch (k) {
-      case 'tpl': return this.applyTemplate(+arg);
+      case 'tpl': {
+        if (this._tplMode === 'style') return this.applyTemplateStyle(+arg);
+        // a multi-page template opens to show its pages; a one-page template is used straight away
+        if (templatePageCount(TEMPLATES[+arg]) > 1) { this._tplDeck = +arg; this.renderPanel(); this.$('[data-panel-body]').scrollTop = 0; return; }
+        return this.applyTemplate(+arg);
+      }
+      case 'tpl-all': return this.applyTemplate(+arg);
+      case 'tpl-style': return this.applyTemplateStyle(+arg);
+      case 'tpl-page': { const [ti, pi] = arg.split(':').map(Number); return this.applyTemplate(ti, pi); }
+      case 'tpl-back': this._tplDeck = null; return this.renderPanel();
       case 'smart': return this.addSmart(arg);
       case 'frame': return this.addFrame(+arg);
       case 'deco': return this.addDecoFrame(arg);
@@ -3112,6 +3484,7 @@ export class Editor {
       case 'text': return this.addText(arg);
       case 'docsetup': return this.openDocSetup();
       case 'pagenum': return this.addPageNumber(arg);
+      case 'autotext': return this.addAutoText(arg);
       case 'toc-add': return this.addTableOfContents();
       case 'ol-go': { const [pg, ix] = arg.split(':').map(Number); return this.outlineGo(pg, ix); }
       case 'combo': {
@@ -3128,10 +3501,16 @@ export class Editor {
         return this.addText('none', { width: this.W * 0.7, ...presets[+arg] });
       }
       case 'upload': return this.$('[data-file-upload]').click();
-      case 'up-add': { const u = (this._uploads || []).find((x) => x.id === arg); return u && this.addImage(u.url, u.name || 'รูปภาพ'); }
+      case 'up-add': { const u = (this._uploads || []).find((x) => x.id === arg); return u && uploadURL(u).then((url) => url && this.addImage(url, (u.name || 'รูปภาพ').replace(/\.[^.]+$/, ''))); }
+      case 'upload-folder': return this.$('[data-folder-upload]').click();
       case 'up-del': return deleteUpload(arg).then(() => this.renderPanel());
       case 'logo-add': { const u = (this._logos || []).find((x) => x.id === arg); return u && this.addImage(u.url, 'โลโก้ ' + (u.name || '')); }
       case 'brand-logo-upload': return this.$('[data-brand-logo-file]').click();
+      case 'org-save': return this.saveAsOrgTemplate();
+      case 'org-use': return this.useOrgTemplate(arg);
+      case 'org-del': return this.deleteOrgTemplate(arg);
+      case 'brand-export': return this.exportBrandKit();
+      case 'brand-import': return this.$('[data-brand-kit-file]').click();
       case 'brand-color-del': this.removeBrandColor(arg); return this.renderPanel();
       case 'brand-color': {
         const a = this.canvas.getActiveObject();
@@ -3200,7 +3579,7 @@ export class Editor {
   /** The picture behind a panel action (for dropping it into a frame). */
   async actImageURL(act) {
     const [k, arg] = [act.slice(0, act.indexOf(':')), act.slice(act.indexOf(':') + 1)];
-    if (k === 'up-add') return (this._uploads || []).find((x) => x.id === arg)?.url;
+    if (k === 'up-add') return uploadURL((this._uploads || []).find((x) => x.id === arg));
     if (k === 'logo-add') return (this._logos || []).find((x) => x.id === arg)?.url;
     if (k === 'pattern') return PATTERNS[+arg]?.url;
     if (k === 'photo') {
@@ -3227,7 +3606,7 @@ export class Editor {
   }
 
   // ---------------------------------------------------------------- export & resize dialogs
-  openExport() {
+  openExport({ pages = null } = {}) {
     this.flushText();
     const n = this.design.pages.length;
     const formats = [
@@ -3236,7 +3615,7 @@ export class Editor {
       ['pdf', 'PDF', 'สำหรับพิมพ์ / เอกสาร หลายหน้า'],
       ['svg', 'SVG', 'ภาพเวกเตอร์ ขยายได้ไม่แตก'],
       ['webp', 'WEBP', 'ภาพเว็บ ไฟล์เล็กมาก'],
-      ['pptx', 'PowerPoint', 'ไฟล์ .pptx แก้ข้อความ ตาราง กราฟ ได้'],
+      ['pptx', 'Power­Point','ไฟล์ .pptx แก้ข้อความ ตาราง กราฟ ได้'],
       ['docx', 'Word', 'ไฟล์ .docx แก้ข้อความ ตาราง กราฟ ได้'],
       ['json', 'โปรเจกต์', 'ไฟล์ .json เปิดแก้ไขต่อได้'],
     ];
@@ -3262,6 +3641,14 @@ export class Editor {
           <label data-opt="transparent" class="toggle-row"><input type="checkbox" data-transparent> พื้นหลังโปร่งใส</label>
           <label data-opt="print" class="toggle-row"><input type="checkbox" data-print> PDF สำหรับโรงพิมพ์ (300 dpi + ระยะตัดตก 3 มม. + เครื่องหมายตัด)</label>
           <label data-opt="searchable" class="toggle-row" hidden><input type="checkbox" data-searchable checked> ค้นหา/เลือก/คัดลอกข้อความในไฟล์ PDF ได้</label>
+          <label data-opt="protect" class="toggle-row" hidden><input type="checkbox" data-protect> 🔒 ตั้งรหัสผ่านเปิดไฟล์ PDF (เข้ารหัส AES-256)</label>
+          <div class="pw-box" data-pw-box hidden>
+            <input class="input" type="password" data-pw autocomplete="new-password" placeholder="รหัสผ่าน (อย่างน้อย 6 ตัว)" aria-label="รหัสผ่าน">
+            <input class="input" type="password" data-pw2 autocomplete="new-password" placeholder="พิมพ์รหัสผ่านอีกครั้ง" aria-label="ยืนยันรหัสผ่าน">
+            <label class="toggle-row"><input type="checkbox" data-pw-print checked> อนุญาตให้พิมพ์</label>
+            <label class="toggle-row"><input type="checkbox" data-pw-copy> อนุญาตให้คัดลอกข้อความ</label>
+            <p class="hint">จำรหัสผ่านไว้ให้ดี — โปรแกรมไม่เก็บรหัสผ่าน ลืมแล้วจะเปิดไฟล์นี้ไม่ได้</p>
+          </div>
           <label data-opt="cmyk" class="toggle-row" hidden><input type="checkbox" data-cmyk> โหมดสี CMYK (สำหรับโรงพิมพ์ระบบออฟเซ็ต)</label>
           <label data-opt="pages">หน้า
             <select class="select" data-pages-sel>
@@ -3273,6 +3660,7 @@ export class Editor {
           </label>
         </div>
         <p class="hint" data-ex-hint></p>
+        <div class="preflight" data-preflight></div>
         <div class="modal-actions"><button class="btn" data-no>ยกเลิก</button><button class="btn primary" data-go>${icon('download', 18)} ดาวน์โหลด</button></div>`,
     });
     const el = m.el;
@@ -3282,6 +3670,8 @@ export class Editor {
       const print = f === 'pdf' && el.querySelector('[data-print]').checked;
       el.querySelector('[data-opt="scale"]').hidden = f === 'svg' || f === 'json' || print;
       el.querySelector('[data-opt="print"]').hidden = f !== 'pdf';
+      el.querySelector('[data-opt="protect"]').hidden = f !== 'pdf';
+      el.querySelector('[data-pw-box]').hidden = f !== 'pdf' || !el.querySelector('[data-protect]').checked;
       el.querySelector('[data-opt="cmyk"]').hidden = !print;
       el.querySelector('[data-opt="searchable"]').hidden = f !== 'pdf' || (print && el.querySelector('[data-cmyk]').checked);
       el.querySelector('[data-opt="editable"]').hidden = f !== 'pptx';
@@ -3291,8 +3681,10 @@ export class Editor {
       el.querySelector('[data-opt="transparent"]').hidden = f !== 'png';
       el.querySelector('[data-opt="pages"]').hidden = f === 'json';
       const multi = n > 1 && el.querySelector('[data-pages-sel]').value !== 'cur';
+      const mixed = multi && mixedSizes(this.design);
       el.querySelector('[data-ex-hint]').textContent =
-        f === 'pdf' ? `ทุกหน้าที่เลือกจะรวมเป็นไฟล์ PDF ไฟล์เดียว${this.design.mm ? ` ขนาด ${this.design.mm[0]}×${this.design.mm[1]} มม.` : ''}` :
+        f === 'pdf' ? `ทุกหน้าที่เลือกจะรวมเป็นไฟล์ PDF ไฟล์เดียว${mixed ? ' แต่ละหน้าคงขนาดและแนวของตัวเอง' : this.design.mm ? ` ขนาด ${this.design.mm[0]}×${this.design.mm[1]} มม.` : ''}` :
+        f === 'pptx' && mixed ? '⚠️ งานนี้มีหน้าหลายขนาด แต่ PowerPoint มีขนาดสไลด์เดียว: หน้าที่ขนาดไม่ตรงกับหน้าแรกจะใส่เป็นภาพพอดีสไลด์ (แก้ข้อความในหน้านั้นไม่ได้) · ถ้าต้องการแก้ได้ทุกหน้า ให้ดาวน์โหลดทีละกลุ่มขนาด หรือ Word/PDF ซึ่งรองรับหลายขนาด' :
         f === 'pptx' ? 'แต่ละหน้าเป็น 1 สไลด์ ข้อความ ตาราง กราฟ รูปทรงแก้ไขได้ โน้ตผู้นำเสนอติดไปด้วย · ฟอนต์ไทยต้องติดตั้งในเครื่องที่เปิดไฟล์ (ดาวน์โหลดฟรีจาก Google Fonts)' :
         f === 'docx' ? 'แต่ละหน้าเป็น 1 หน้า Word ข้อความ ตาราง กราฟ แก้ไขได้ จัดวางตำแหน่งเหมือนงานออกแบบ · ฟอนต์ไทยต้องติดตั้งในเครื่องที่เปิดไฟล์' :
         f === 'json' ? 'เก็บไฟล์นี้ไว้ แล้วเปิดด้วยเมนู “เปิดไฟล์โปรเจกต์” เพื่อแก้ไขต่อได้ทุกเครื่อง' :
@@ -3300,6 +3692,8 @@ export class Editor {
     };
     el.addEventListener('change', sync);
     el.querySelector('[data-pages-sel]').addEventListener('change', (e) => { el.querySelector('[data-pages-custom]').hidden = e.target.value !== 'custom'; });
+    this.runPreflight(el.querySelector('[data-preflight]'), { close: () => m.close() });
+    if (pages === 'cur') { const sel = el.querySelector('[data-pages-sel]'); sel.value = 'cur'; sel.dispatchEvent(new Event('change')); }
     const q = el.querySelector('[data-quality]');
     q.addEventListener('input', () => { q.nextElementSibling.textContent = q.value; });
     sync();
@@ -3320,6 +3714,13 @@ export class Editor {
         pages = [...out].sort((a, b) => a - b);
         if (!pages.length) return toast('ระบุหน้าที่ต้องการให้ถูกต้อง เช่น 1-3,5', 'error');
       }
+      let protect = null;
+      if (f === 'pdf' && el.querySelector('[data-protect]').checked) {
+        const pw = el.querySelector('[data-pw]').value;
+        if (pw.length < 6) { el.querySelector('[data-pw]').focus(); return toast('รหัสผ่านต้องยาวอย่างน้อย 6 ตัวอักษร', 'error'); }
+        if (pw !== el.querySelector('[data-pw2]').value) { el.querySelector('[data-pw2]').focus(); return toast('รหัสผ่านสองช่องไม่ตรงกัน', 'error'); }
+        protect = { userPassword: pw, print: el.querySelector('[data-pw-print]').checked, copy: el.querySelector('[data-pw-copy]').checked };
+      }
       const go = el.querySelector('[data-go]');
       go.disabled = true;
       this.design.pages[this.cur].json = this.serialize();
@@ -3334,10 +3735,11 @@ export class Editor {
           searchable: el.querySelector('[data-searchable]').checked,
           editable: el.querySelector('[data-editable]').checked,
           docxMode: el.querySelector('[data-docxmode]').value,
+          protect,
           onProgress: (i, total) => { go.textContent = total > 1 ? `กำลังสร้าง ${Math.min(i + 1, total)}/${total}…` : 'กำลังสร้าง…'; },
         });
         m.close();
-        toast('ดาวน์โหลดเรียบร้อย ✓', 'ok');
+        toast(protect ? 'ดาวน์โหลดเรียบร้อย ✓ ไฟล์ PDF ต้องใช้รหัสผ่านเปิด' : 'ดาวน์โหลดเรียบร้อย ✓', 'ok');
       } catch (e) {
         console.error(e);
         toast('ดาวน์โหลดไม่สำเร็จ: ' + (e.message || e), 'error', 5000);
@@ -3347,59 +3749,66 @@ export class Editor {
     };
   }
 
-  openResize() {
+  openResize({ page = false } = {}) {
     const m = modal({
-      title: 'ปรับขนาดงานออกแบบ',
+      title: page ? `ขนาดหน้านี้ (หน้า ${this.cur + 1})` : 'ปรับขนาดงานออกแบบ',
       body: `
-        <div class="preset-list">${PRESETS.map((p, i) => `<label class="preset-row"><input type="radio" name="rs" value="${i}"><span>${p.icon} ${esc(p.name)}</span><small>${p.w} × ${p.h} px</small></label>`).join('')}
-          <label class="preset-row"><input type="radio" name="rs" value="custom" checked><span>✏️ กำหนดเอง</span>
-            <small><input class="input xs" type="number" data-w value="${this.W}" min="16" max="8000"> × <input class="input xs" type="number" data-h value="${this.H}" min="16" max="8000"> px</small></label>
+        ${page ? '<p class="hint">เปลี่ยนเฉพาะหน้านี้ หน้าอื่นคงขนาดเดิม (งานเดียวมีหน้าแนวตั้งและแนวนอนปนกันได้)</p>' : ''}
+        <div class="preset-list">${PRESETS.map((p, i) => `<label class="preset-row"><input type="radio" name="rs" value="${i}"><span>${p.icon} ${esc(p.name)}</span><small>${p.mm ? `${p.mm[0]} × ${p.mm[1]} มม.` : `${p.w} × ${p.h} px`}</small></label>`).join('')}
+          <label class="preset-row custom-row"><input type="radio" name="rs" value="custom" checked><span>✏️ กำหนดเอง</span></label>
+          ${sizeFieldsHTML({ w: this.W, h: this.H, mm: this.MM }, { compact: true })}
         </div>
         <label class="toggle-row"><input type="checkbox" data-scale checked> ย่อ/ขยายเนื้อหาให้พอดีขนาดใหม่</label>
         <div class="modal-actions"><button class="btn" data-no>ยกเลิก</button><button class="btn primary" data-go>ปรับขนาด</button></div>`,
     });
     const el = m.el;
-    el.querySelectorAll('[data-w],[data-h]').forEach((i) => i.addEventListener('focus', () => { el.querySelector('[name=rs][value=custom]').checked = true; }));
+    const size = bindSizeFields(el, () => { el.querySelector('[name=rs][value=custom]').checked = true; });
     el.querySelector('[data-no]').onclick = () => m.close();
     el.querySelector('[data-go]').onclick = async () => {
       const v = el.querySelector('[name=rs]:checked').value;
       let w, hh, mm = null;
-      if (v === 'custom') { w = Math.round(+el.querySelector('[data-w]').value); hh = Math.round(+el.querySelector('[data-h]').value); }
+      if (v === 'custom') { const r = size.read(); if (r.error) return toast(r.error, 'error'); ({ w, h: hh, mm } = r); }
       else { const p = PRESETS[+v]; w = p.w; hh = p.h; mm = p.mm || null; }
-      if (!(w >= 16 && hh >= 16 && w <= 8000 && hh <= 8000)) return toast('ขนาดต้องอยู่ระหว่าง 16 – 8000 px', 'error');
       m.close();
-      await this.resizeDesign(w, hh, mm, el.querySelector('[data-scale]').checked);
+      if (page) await this.setPageSize(w, hh, mm, el.querySelector('[data-scale]').checked);
+      else await this.resizeDesign(w, hh, mm, el.querySelector('[data-scale]').checked);
     };
+  }
+
+  /** Move/scale a page's objects and background from W×H to nw×nh (JSON in, JSON out). */
+  fitPageJSON(json, W, H, nw, nh, scaleContent) {
+    const j = JSON.parse(json);
+    const s = Math.min(nw / W, nh / H);
+    const ox = (nw - W * s) / 2, oy = (nh - H * s) / 2;
+    if (scaleContent) {
+      for (const o of j.objects || []) {
+        o.left = o.left * s + ox;
+        o.top = o.top * s + oy;
+        o.scaleX = (o.scaleX || 1) * s;
+        o.scaleY = (o.scaleY || 1) * s;
+      }
+    } else {
+      const dx = (nw - W) / 2, dy = (nh - H) / 2;
+      for (const o of j.objects || []) { o.left += dx; o.top += dy; }
+    }
+    if (j.background && typeof j.background === 'object' && j.background.coords && j.background.gradientUnits !== 'percentage') {
+      j.background.coords = { x1: 0, y1: 0, x2: nw, y2: nh };
+    }
+    if (j.backgroundImage) {
+      const b = j.backgroundImage;
+      const k = Math.max(nw / b.width, nh / b.height);
+      Object.assign(b, { scaleX: k, scaleY: k, originX: 'left', originY: 'top', left: (nw - b.width * k) / 2, top: (nh - b.height * k) / 2 });
+    }
+    return JSON.stringify(j);
   }
 
   async resizeDesign(nw, nh, mm, scaleContent) {
     this.flushText();
     this.design.pages[this.cur].json = this.serialize();
-    const W = this.W, H = this.H;
-    const s = Math.min(nw / W, nh / H);
-    const ox = (nw - W * s) / 2, oy = (nh - H * s) / 2;
     for (const p of this.design.pages) {
-      const j = JSON.parse(p.json);
-      if (scaleContent) {
-        for (const o of j.objects || []) {
-          o.left = o.left * s + ox;
-          o.top = o.top * s + oy;
-          o.scaleX = (o.scaleX || 1) * s;
-          o.scaleY = (o.scaleY || 1) * s;
-        }
-      } else {
-        const dx = (nw - W) / 2, dy = (nh - H) / 2;
-        for (const o of j.objects || []) { o.left += dx; o.top += dy; }
-      }
-      if (j.background && typeof j.background === 'object' && j.background.coords && j.background.gradientUnits !== 'percentage') {
-        j.background.coords = { x1: 0, y1: 0, x2: nw, y2: nh };
-      }
-      if (j.backgroundImage) {
-        const b = j.backgroundImage;
-        const k = Math.max(nw / b.width, nh / b.height);
-        Object.assign(b, { scaleX: k, scaleY: k, originX: 'left', originY: 'top', left: (nw - b.width * k) / 2, top: (nh - b.height * k) / 2 });
-      }
-      p.json = JSON.stringify(j);
+      const d = pageDims(this.design, p);
+      p.json = this.fitPageJSON(p.json, d.width, d.height, nw, nh, scaleContent);
+      delete p.width; delete p.height; delete p.mm; // every page takes the new size
     }
     this.design.width = nw;
     this.design.height = nh;
@@ -3410,10 +3819,33 @@ export class Editor {
     this.canvas.getObjects().forEach((o) => { if (isText(o) && o.scaleX !== 1) this.normalizeTextScale(o); });
     this.commit();
     this.thumbs.clear();
-    this.design.pages.forEach((p) => pageThumb(this.design, p, 200).then((u) => { this.thumbs.set(p.id, u); this.renderPages(); }));
+    this.thumbAllPages(true);
     if (this.panel === 'templates') this.renderPanel();
-    toast(`ปรับขนาดเป็น ${nw} × ${nh} px แล้ว`, 'ok');
+    toast(`ปรับขนาดเป็น ${mm ? `${mm[0]} × ${mm[1]} มม.` : `${nw} × ${nh} px`} แล้ว`, 'ok');
+  }
+
+  /** Change the size of the page on screen only (mixed portrait/landscape pages). */
+  async setPageSize(nw, nh, mm, scaleContent = true) {
+    if (this.blockLocked()) return;
+    this.flushText();
+    const p = this.design.pages[this.cur];
+    p.json = this.fitPageJSON(this.serialize(), this.W, this.H, nw, nh, scaleContent);
+    setPageDims(this.design, p, nw, nh, mm);
+    await this.loadPage(this.cur, { fit: true });
+    this.canvas.getObjects().forEach((o) => { if (isText(o) && o.scaleX !== 1) this.normalizeTextScale(o); });
+    this.commit();
+    this.thumbs.delete(p.id);
+    this.scheduleThumb(0);
+    this.renderPages();
+    if (this.panel === 'templates') this.renderPanel();
+    toast(`หน้า ${this.cur + 1} เป็น ${dimsLabel({ width: nw, height: nh, mm })} แล้ว`, 'ok');
+  }
+
+  /** Portrait ↔ landscape for the page on screen; content keeps its size, laid out again in the middle. */
+  togglePageOrientation() {
+    const mm = this.MM ? [this.MM[1], this.MM[0]] : null;
+    return this.setPageSize(this.H, this.W, mm, true);
   }
 }
 
-Object.assign(Editor.prototype, features, rulers);
+Object.assign(Editor.prototype, features, rulers, brandkit, scrollview);

@@ -33,9 +33,12 @@ npm run build:single             # dist-single/ HTML ไฟล์เดียว
 npm run build:offline            # dist-offline/index.html ไฟล์เดียว ~16.5 MB ฝังฟอนต์+รูปทั้งหมด → ส่งให้ผู้ใช้ (ดับเบิลคลิกได้)
 
 # ชุดทดสอบ (Playwright + Chromium; office/docs ต้องมี LibreOffice + poppler-utils)
-node tests/e2e.cjs               # ระบบทั้งหมด 150 ข้อ แบ่ง 15 ส่วน — ONLY=7 node tests/e2e.cjs รันเฉพาะส่วนที่ 7
+node tests/e2e.cjs               # ระบบทั้งหมด 165 ข้อ แบ่ง 15 ส่วน — ONLY=7 node tests/e2e.cjs รันเฉพาะส่วนที่ 7
+# ตั้ง PDFJS_DIR=<โฟลเดอร์ pdfjs-dist> แล้ว e2e จะเปิด PDF ที่ใส่รหัสผ่านด้วย pdf.js ตรวจจริง (ไม่ตั้ง = ตรวจแค่โครงสร้าง)
 node tests/journey.cjs           # ใช้งานแบบผู้ใช้จริงต่อเนื่อง 10 ขั้น 83 ขั้นตอน — STAGE=5 หยุดที่ขั้น 5
 node tests/office.cjs            # ส่งออก PowerPoint/Word เทียบภาพกับต้นฉบับ 104 ข้อ
+node tests/screen-audit.cjs       # ถ่ายภาพทุกหน้าจอ/ป๊อปอัป (desktop+มือถือ) ตรวจการแสดงผล ต้องเปิด npm run dev ก่อน → tests/report-screens/
+node tests/perf.cjs              # จับเวลาระบบพื้นฐาน (พิมพ์ รูป หน้า แนวตั้ง/นอน นำเสนอ บันทึก) CPU=4 จำลองเครื่องช้า → tests/report-perf/
 node tests/docs.cjs              # เอกสาร Word (หัว/ท้ายกระดาษ เลขหน้า ลายน้ำ) 157 ข้อ
 python3 tests/illustrations_test.py   # ตัวตรวจภาพประกอบ 26 ข้อ
 ```
@@ -61,7 +64,10 @@ python3 tests/illustrations_test.py   # ตัวตรวจภาพประ�
 | `frames.js` `shapes*.js` `smart.js` `charts.js` | กรอบรูป รูปทรง องค์ประกอบอัจฉริยะ (ตาราง กราฟ 32 แบบ QR สมการ) |
 | `export.js` / `office.js` | ส่งออก PNG JPG WEBP SVG PDF (มีชั้นข้อความค้นหาได้) / PPTX DOCX ที่แก้ไขได้ |
 | `fonts.js` `photos.js` | ฟอนต์และคลังรูปในเครื่อง (`virtual:inline-fonts` / `virtual:inline-photos` ใน vite.config.js สำหรับ build ไฟล์เดียว) |
-| `storage.js` | IndexedDB, ป้องกันเขียนทับงานจากอีกแท็บ (rev) |
+| `storage.js` | IndexedDB (เวอร์ชัน 3: designs, uploads, versions, orgtemplates), ป้องกันเขียนทับงานจากอีกแท็บ (rev) |
+| `brandkit.js` | เทมเพลตองค์กร และส่งออก/นำเข้าชุดแบรนด์ (.lai-brand.json) |
+| `scrollview.js` | มุมมองเลื่อนดูทุกหน้าต่อกัน (หน้าที่แก้ = canvas จริง หน้าอื่นเป็นภาพ วาดเมื่อใกล้จอ) |
+| `pagesize.js` `preflight.js` `pdfcrypt.js` `stylematch.js` `sizeinput.js` | ขนาดรายหน้า · ตรวจงานก่อนส่งออก · PDF รหัสผ่าน AES-256 · ใช้แค่สไตล์เทมเพลต · ช่องขนาด มม./ซม./นิ้ว |
 
 เปิดตัวแก้ไขจากคอนโซล/ทดสอบได้ผ่าน `window.__lai` (อินสแตนซ์ Editor)
 
