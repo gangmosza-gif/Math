@@ -14,7 +14,7 @@ This file overrides nothing in `AUTOMATION.md`; it makes it stricter. If anythin
 
 Before every image: if `inbox/<batch>/<file>` already exists → skip it.
 
-### SET 2 — corporate / bank graphics (batch-33 … batch-52, 184 images, styles S4 and S5)
+### SET 2 — corporate / bank graphics (batch-33 … batch-54, 200 images, styles S3, S4 and S5)
 Do Set 2 only when the owner says "Set 2". Order:
 | Step | Batch | Notes |
 |---|---|---|
@@ -24,6 +24,7 @@ Do Set 2 only when the owner says "Set 2". Order:
 | D | batch-45 … 47 | S4 shapes, decor, corporate backgrounds |
 | E | batch-48 … 51 | S5 icons (money, banking, finance, life goals) |
 | F | batch-52 | S4 festive |
+| G | batch-53, 54 | piggy banks: batch-53 = S5 bank-style icons · batch-54 = S3 cute 3D (style reference: ONE S3 anchor from `inbox/batch-00/`, style only — no star/gift/trophy in the image) |
 
 Set 2 style rules (they are already inside every prompt — check them on every image):
 - S4: corporate flat, NO outlines, NO gradients, only the listed navy/blue/teal/grey/gold colours, adult proportions, minimal faces. Must look professional enough for a bank — never childish or cartoon-cute.

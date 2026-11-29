@@ -578,6 +578,26 @@ batch('เทศกาลและโอกาสพิเศษ', 'S4', 'festiv
     ('balloons', 'ลูกโป่ง', 'Three balloons in navy, blue and gold.'), ('trophy', 'ถ้วยรางวัล', 'One gold trophy without engraving.'),
     ('cake', 'เค้กฉลอง', 'A celebration cake with three candles.'), ('party-popper', 'ปาร์ตี้ป๊อปเปอร์', 'A party popper with confetti.'),
 ])
+batch('กระปุกออมสิน แบบธนาคาร', 'S5', 'piggy', 'กระปุกออมสิน', [
+    ('front', 'กระปุกหน้าตรง', f'One piggy bank seen from the front, round and simple, with a coin slot on top. {NOSYM}'),
+    ('coin-stack', 'กระปุกกับกองเหรียญ', f'One piggy bank standing next to two short stacks of coins. {NOSYM}'),
+    ('shield', 'กระปุกกับโล่', f'One piggy bank with a small shield with a check mark in front of it (safe savings). {NOSYM}'),
+    ('growth', 'กระปุกกับลูกศรขึ้น', f'One piggy bank with a rising arrow curving up behind it. {NOSYM}'),
+    ('sprout', 'กระปุกต้นกล้า', f'One piggy bank with a small green sprout with two leaves growing from the coin slot. {NOSYM}'),
+    ('hand-coin', 'มือหยอดเหรียญ', f'One hand dropping one coin into the slot of one piggy bank. {NOSYM}'),
+    ('lock', 'กระปุกกับแม่กุญแจ', f'One piggy bank with a closed padlock hanging on its side. {NOSYM}'),
+    ('card', 'กระปุกกับบัตร', f'One piggy bank with one bank card (chip only, no numbers) leaning against it. {NOSYM}'),
+])
+batch('กระปุกออมสิน แบบน่ารัก', 'S3', 'piggy', 'กระปุกออมสิน', [
+    ('pink-happy', 'หมูชมพูยิ้ม', f'One pink piggy bank with a happy closed-eye smile and rosy cheeks, one gold coin above the slot. {NOSYM}'),
+    ('blue-smile', 'หมูน้ำเงินยิ้ม', f'One royal blue piggy bank with a friendly smile and a light blue snout. {NOSYM}'),
+    ('gold', 'หมูทอง', f'One shiny gold piggy bank with a small navy ribbon bow on its head. {NOSYM}'),
+    ('wink-coin', 'หมูขยิบตาถือเหรียญ', f'One pink piggy bank winking and holding one gold coin with its front hoof. {NOSYM}'),
+    ('coin-pile', 'หมูนั่งบนกองเหรียญ', f'One pink piggy bank sitting on top of a small pile of gold coins. {NOSYM}'),
+    ('wings', 'หมูมีปีก', f'One pink piggy bank with two small white wings, floating happily. {NOSYM}'),
+    ('grad-cap', 'หมูใส่หมวกรับปริญญา', f'One mint green piggy bank wearing a small navy graduation cap (saving for education). {NOSYM}'),
+    ('mom-baby', 'หมูแม่ลูก', f'Exactly two piggy banks side by side: one big pink piggy bank and one small light pink piggy bank, both smiling. {NOSYM}'),
+])
 
 # ---------------------------------------------------------------- write
 def prompt_text(style, it, kind, aspect, space):
