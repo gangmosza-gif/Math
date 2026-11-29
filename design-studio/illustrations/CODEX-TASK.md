@@ -14,6 +14,23 @@ This file overrides nothing in `AUTOMATION.md`; it makes it stricter. If anythin
 
 Before every image: if `inbox/<batch>/<file>` already exists → skip it.
 
+### SET 2 — corporate / bank graphics (batch-33 … batch-52, 184 images, styles S4 and S5)
+Do Set 2 only when the owner says "Set 2". Order:
+| Step | Batch | Notes |
+|---|---|---|
+| A | batch-33 | 4 style anchors (s4-anchor-*, s5-anchor-*). No reference image. **STOP after this batch** — the owner must approve the anchors before anything else. |
+| B | batch-34 … 39 | S4 people (office, bank service, customers, teamwork, concepts, hands) |
+| C | batch-40 … 44 | S4 nature (sky, landscapes, trees, animals, weather) |
+| D | batch-45 … 47 | S4 shapes, decor, corporate backgrounds |
+| E | batch-48 … 51 | S5 icons (money, banking, finance, life goals) |
+| F | batch-52 | S4 festive |
+
+Set 2 style rules (they are already inside every prompt — check them on every image):
+- S4: corporate flat, NO outlines, NO gradients, only the listed navy/blue/teal/grey/gold colours, adult proportions, minimal faces. Must look professional enough for a bank — never childish or cartoon-cute.
+- S5: duotone icon, only navy/royal blue/light blue + a small gold accent, no outlines, no shadows.
+- Never draw currency symbols, numbers, letters or logos (no ฿, $, %, no text on screens, signs, cards or documents — screens and papers stay blank).
+- Style reference for S4/S5 = anchors in `inbox/batch-33/` (one anchor per request, never for scenes — same rule as section 2).
+
 ## 2. How to make ONE image
 1. Open `illustrations/batches/<batch>-*.md`, find the section whose `ไฟล์:` line equals the file name.
    Copy the text inside its ```text block **word for word** as the prompt. Do not shorten, translate or "improve" it.

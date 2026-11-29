@@ -35,7 +35,24 @@ STYLES = {
                'gentle soft shadow directly under the object, vibrant but soft colours (violet #8B5CF6, pink #F472B6, '
                'sky #38BDF8, yellow #FACC15, mint #34D399, orange #FB923C). Cute, chunky proportions.'),
     },
+    'S4': {
+        'th': 'แบนองค์กร (corporate flat)',
+        'en': ('Modern corporate flat vector illustration. No outlines. Clean geometric shapes with at most one slightly darker flat tone '
+               'per colour for shading, no gradients, no texture. Palette: navy #0B2545, royal blue #1D4ED8, sky blue #60A5FA, '
+               'teal #14B8A6, light grey #E5E7EB, white #FFFFFF, warm gold accent #F5B700, plus natural Southeast Asian skin tones '
+               'and dark hair. Professional, calm, trustworthy mood suitable for a bank. People have realistic adult proportions '
+               '(not chibi, not cartoon kids), simple minimal faces (small dot eyes, a small smile, no detailed features) and neat '
+               'clothes without any logo.'),
+    },
+    'S5': {
+        'th': 'ไอคอนสองโทน (duotone icon)',
+        'en': ('Flat duotone icon illustration. Simple bold geometric shapes, rounded corners, no outlines, no gradients, no shadows, '
+               'no texture. Use only: navy #0B2545, royal blue #1D4ED8, light blue #BFDBFE and one small warm gold accent #F5B700. '
+               'Front view or a simple three-quarter view, clean and minimal like a professional banking app icon set.'),
+    },
 }
+# anchors (style reference images) for each style live in this batch
+ANCHOR_BATCH = {'S1': '00', 'S2': '00', 'S3': '00', 'S4': '33', 'S5': '33'}
 
 STICKER_RULES = ('Exactly ONE subject (or exactly the people listed), centred, the whole subject fully visible with an empty margin '
                  'of at least 10% on every side. Transparent background (PNG with alpha channel). If transparency is not possible, '
@@ -380,6 +397,188 @@ batch('กรอบเกียรติบัตร 3:2', 'S2', 'certificate', 
     ]
 ])
 
+# ================================================================ SET 2 · corporate / bank graphics (S4 illustration, S5 icon)
+STAFF = 'neat business clothes: navy blazer or white shirt, dark trousers or knee-length skirt, no logo, no name tag text'
+NOSYM = 'No currency symbols, no numbers, no letters anywhere.'
+
+batch('ภาพตั้งต้นสไตล์องค์กร (ทำก่อนชุด 34–52)', 'MIX', 'anchor', 'ภาพตั้งต้น', [
+    ('S4|anchor-woman-presenting', 'พนักงานหญิงพรีเซนต์', f'A confident Thai businesswoman standing and presenting with one open hand, full body. {STAFF}.'),
+    ('S4|anchor-tree', 'ต้นไม้', 'One round green tree with a simple trunk.'),
+    ('S5|anchor-piggy-bank', 'ไอคอนกระปุกออมสิน', f'A piggy bank with a coin going into the slot. {NOSYM}'),
+    ('S5|anchor-bank-building', 'ไอคอนอาคารธนาคาร', f'A classic bank building with a triangular roof and four columns. {NOSYM}'),
+])
+batch('พนักงานออฟฟิศ ท่าทางต่าง ๆ', 'S4', 'office-people', 'พนักงานออฟฟิศ', [
+    ('woman-pointing', 'พนักงานหญิงชี้ไปด้านข้าง', f'A Thai businesswoman pointing to the side with one hand, smiling, full body. {STAFF}.'),
+    ('man-thumbs-up', 'พนักงานชายชูนิ้วโป้ง', f'A Thai businessman giving a thumbs up, full body. {STAFF}.'),
+    ('woman-tablet', 'พนักงานหญิงถือแท็บเล็ต', f'A Thai businesswoman holding a tablet with a blank screen, full body. {STAFF}.'),
+    ('man-laptop-sitting', 'พนักงานชายนั่งใช้แล็ปท็อป', f'A Thai businessman sitting on an office chair working on a laptop with a blank screen. {STAFF}.'),
+    ('woman-phone-call', 'พนักงานหญิงคุยโทรศัพท์', f'A Thai businesswoman talking on a smartphone, standing, full body. {STAFF}.'),
+    ('man-idea', 'พนักงานชายชี้ขึ้นมีไอเดีย', f'A Thai businessman pointing one finger up with a small glowing light bulb above his head, full body. {STAFF}.'),
+    ('woman-blank-sign', 'พนักงานหญิงถือป้ายว่าง', f'A Thai businesswoman holding a large blank white sign board in front of her chest, full body. {STAFF}.'),
+    ('man-briefcase-walking', 'พนักงานชายเดินถือกระเป๋า', f'A Thai businessman walking with a briefcase, side view, full body. {STAFF}.'),
+    ('woman-waving', 'พนักงานหญิงโบกมือทักทาย', f'A Thai businesswoman waving hello with a friendly smile, full body. {STAFF}.'),
+    ('man-arms-crossed', 'พนักงานชายกอดอกมั่นใจ', f'A confident Thai businessman standing with arms crossed, full body. {STAFF}.'),
+])
+batch('บริการในธนาคาร', 'S4', 'bank-service', 'บริการธนาคาร', [
+    ('teller-counter', 'พนักงานหน้าเคาน์เตอร์', f'A smiling female bank teller behind a plain service counter, upper body visible. {STAFF}.'),
+    ('advisor-customer', 'ที่ปรึกษากับลูกค้า', f'Exactly two people sitting at a desk: a bank advisor showing a blank document to a customer. Advisor wears {STAFF}.'),
+    ('customer-atm', 'ลูกค้าใช้ตู้ ATM', 'A customer using a plain ATM machine with a blank screen, three-quarter back view, full body.'),
+    ('security-guard', 'พนักงานรักษาความปลอดภัย', 'A friendly security guard in a plain uniform without badges or text, standing, full body.'),
+    ('queue-ticket', 'ลูกค้าถือบัตรคิว', 'A customer holding a small blank queue ticket and waiting, standing, full body.'),
+    ('handing-card', 'พนักงานยื่นบัตรให้ลูกค้า', f'Exactly two people: a bank staff member handing a blank card to a customer. Staff wears {STAFF}.'),
+    ('mobile-app', 'ลูกค้าใช้แอปบนมือถือ', 'A young adult customer smiling at a smartphone with a blank screen, standing, full body.'),
+    ('call-center', 'พนักงานคอลเซ็นเตอร์', f'A call-centre agent with a headset sitting at a desk with a computer showing a blank screen. {STAFF}.'),
+    ('handshake-deal', 'ผู้จัดการจับมือลูกค้า', f'Exactly two people shaking hands: a bank manager and a customer, full body. Manager wears {STAFF}.'),
+    ('helping-elderly', 'พนักงานช่วยผู้สูงอายุ', f'Exactly two people: a bank staff member kindly helping an elderly customer with a blank form. Staff wears {STAFF}.'),
+])
+batch('ลูกค้าและชีวิตประจำวัน', 'S4', 'customers', 'ลูกค้า', [
+    ('family-four', 'ครอบครัวสี่คน', 'Exactly four people: a Thai family of father, mother and two children standing together, full body.'),
+    ('couple-house-key', 'คู่รักถือกุญแจบ้าน', 'Exactly two people: a young couple happily holding up a house key.'),
+    ('elderly-couple', 'คู่ผู้สูงอายุ', 'Exactly two people: a smiling elderly Thai couple walking arm in arm, full body.'),
+    ('student-savings', 'นักศึกษาหยอดกระปุก', 'A university student putting a coin into a piggy bank.'),
+    ('shop-owner', 'เจ้าของร้านค้า', 'A small shop owner in an apron standing proudly with arms open, full body.'),
+    ('farmer-phone', 'เกษตรกรใช้มือถือ', 'A Thai farmer in a straw hat smiling at a smartphone with a blank screen, full body.'),
+    ('delivery-rider', 'ไรเดอร์ส่งของ', 'A delivery rider on a small motorbike with a plain delivery box (no logo), side view.'),
+    ('woman-shopping', 'ผู้หญิงถือถุงช้อปปิ้ง', 'A woman walking with two plain shopping bags, full body.'),
+    ('man-reading-phone', 'ผู้ชายดูมือถือ', 'A man in casual clothes sitting on a bench reading his smartphone.'),
+    ('freelancer-cafe', 'ฟรีแลนซ์ทำงานในคาเฟ่', 'A young freelancer working on a laptop with a blank screen at a small cafe table with a cup.'),
+])
+batch('ทีมงานและการประชุม', 'S4', 'teamwork', 'ทีมงาน', [
+    ('meeting-table', 'ประชุมรอบโต๊ะ', f'Exactly four colleagues in a meeting around a table with blank papers and laptops. {STAFF}.'),
+    ('discuss-chart', 'สองคนคุยเรื่องกราฟ', f'Exactly two colleagues standing beside a board with a simple bar chart (no labels). {STAFF}.'),
+    ('team-celebrate', 'ทีมฉลองความสำเร็จ', f'Exactly three colleagues celebrating with raised arms, full body. {STAFF}.'),
+    ('presenter-audience', 'พรีเซนต์ต่อหน้าผู้ฟัง', f'One presenter beside a blank screen and exactly three seated listeners seen from behind. {STAFF}.'),
+    ('video-call', 'ประชุมออนไลน์', 'A person at a desk on a video call; the laptop screen shows two simple faceless avatars.'),
+    ('sticky-notes', 'ระดมความคิด', f'Exactly two colleagues placing blank coloured sticky notes on a wall. {STAFF}.'),
+    ('handshake-close', 'จับมือระยะใกล้', 'A close-up of two hands shaking, with navy and grey suit sleeves.'),
+    ('group-five', 'กลุ่มพนักงานห้าคน', f'Exactly five colleagues standing in a row smiling, full body. {STAFF}.'),
+])
+batch('คนกับแนวคิดธุรกิจ', 'S4', 'concepts', 'แนวคิดธุรกิจ', [
+    ('stairs-goal', 'เดินขึ้นบันไดสู่เป้าหมาย', 'A businessperson climbing simple blocks shaped like stairs towards a small flag at the top.'),
+    ('watering-money-plant', 'รดน้ำต้นไม้เงิน', f'A person watering a small plant whose leaves are gold coins. {NOSYM}'),
+    ('magnifier-search', 'คนถือแว่นขยายใหญ่', 'A person holding a giant magnifying glass and looking through it.'),
+    ('giant-coin', 'คนแบกเหรียญยักษ์', f'A person carrying a giant plain gold coin on one shoulder. {NOSYM}'),
+    ('balance-scale', 'คนยืนบนตาชั่ง', 'A person standing calmly in the middle of a simple balance scale with two equal pans.'),
+    ('coin-stack-sit', 'คนนั่งบนกองเหรียญ', f'A relaxed person sitting on top of a tall stack of plain gold coins using a laptop. {NOSYM}'),
+    ('security-shield', 'คนถือโล่ป้องกัน', 'A person holding a large blue shield with a white check mark.'),
+    ('target-arrow', 'คนกับเป้าหมายและลูกศร', 'A person standing next to a large round target with one arrow in the centre.'),
+    ('lightbulb-lift', 'คนยกหลอดไฟไอเดีย', 'A person lifting a large glowing light bulb above the head with both hands.'),
+    ('gears-thinking', 'คนคิดกับเฟือง', 'A person in thinking pose with three interlocking gears floating beside the head.'),
+])
+batch('มือและท่าทาง', 'S4', 'hands', 'มือ', [
+    ('phone-hand', 'มือถือสมาร์ตโฟน', 'One hand holding a smartphone with a blank screen.'),
+    ('card-tap', 'มือแตะบัตรจ่ายเงิน', 'One hand tapping a blank card on a small payment terminal with a blank screen.'),
+    ('thumbs-up', 'มือชูนิ้วโป้ง', 'One hand giving a thumbs up, with a navy shirt cuff.'),
+    ('pointing', 'มือชี้', 'One hand pointing with the index finger to the right.'),
+    ('coin-hand', 'มือถือเหรียญ', f'One open hand holding a single plain gold coin. {NOSYM}'),
+    ('heart-hands', 'สองมือประคองหัวใจ', 'Two cupped hands holding a small blue heart.'),
+    ('signing', 'มือเซ็นเอกสาร', 'One hand signing a blank document with a pen (only a simple wavy line as the signature).'),
+    ('ok-hand', 'มือทำสัญลักษณ์โอเค', 'One hand making an OK gesture.'),
+])
+batch('ท้องฟ้าและดวงดาว', 'S4', 'sky', 'ท้องฟ้า', [
+    ('sun', 'ดวงอาทิตย์', 'A round warm-gold sun with simple rays.'),
+    ('crescent-moon', 'พระจันทร์เสี้ยว', 'A crescent moon in soft gold.'),
+    ('star', 'ดาวดวงเดียว', 'One five-pointed gold star.'),
+    ('star-cluster', 'กลุ่มดาว', 'A small cluster of three gold stars of different sizes and two tiny sparkles.'),
+    ('cloud', 'ก้อนเมฆ', 'One fluffy white and light-grey cloud.'),
+    ('cloud-group', 'กลุ่มเมฆ', 'Three overlapping clouds in white and light blue.'),
+    ('rainbow', 'รุ้งกินน้ำ', 'A soft rainbow arc in the palette colours ending in two small clouds.'),
+    ('shooting-star', 'ดาวตก', 'A gold shooting star with a curved trail.'),
+    ('planet', 'ดาวเคราะห์มีวงแหวน', 'A ringed planet in blue and teal.'),
+    ('sun-cloud', 'ดวงอาทิตย์กับเมฆ', 'A sun partly behind one cloud.'),
+])
+batch('ฉากธรรมชาติ 3:2', 'S4', 'landscape', 'ฉากธรรมชาติ', [
+    (s, t, d, '3:2', 'scene', sp) for s, t, d, sp in [
+        ('mountain-sunrise', 'ภูเขายามเช้า', 'Layered blue mountains with a sunrise.', 'Leave the upper half of the sky empty for text.'),
+        ('ocean', 'ทะเลและขอบฟ้า', 'A calm ocean horizon with gentle waves.', 'Leave the upper half of the sky empty for text.'),
+        ('city-day', 'เมืองกลางวัน', 'A modern city skyline along the bottom with a clear blue sky.', 'Leave the upper half empty for text.'),
+        ('city-night', 'เมืองยามค่ำ', 'A city skyline at night with lit windows along the bottom and a navy sky.', 'Leave the upper half empty for text.'),
+        ('forest', 'ป่าไม้', 'Rows of simple green trees along the bottom.', 'Leave the upper half empty for text.'),
+        ('rice-field', 'ทุ่งนา', 'Green rice fields in layers with distant hills.', 'Leave the upper half empty for text.'),
+        ('river-bridge', 'แม่น้ำและสะพาน', 'A river with a modern bridge and distant buildings along the bottom.', 'Leave the upper half empty for text.'),
+        ('starry-night', 'ท้องฟ้ายามค่ำมีดาว', 'A navy night sky with many small gold stars and a crescent moon in one corner.', 'Leave the centre empty for text.'),
+    ]
+])
+batch('ต้นไม้และพืช', 'S4', 'trees', 'ต้นไม้', [
+    ('round-tree', 'ต้นไม้ทรงกลม', 'One tree with a round green crown.'), ('pine', 'ต้นสน', 'One pine tree.'),
+    ('palm', 'ต้นมะพร้าว', 'One coconut palm tree.'), ('bush', 'พุ่มไม้', 'One rounded green bush.'),
+    ('monstera-pot', 'กระถางมอนสเตอร่า', 'A monstera plant in a white office pot.'), ('flower-pot', 'กระถางดอกไม้', 'A pot with three simple flowers.'),
+    ('leaf-branch', 'กิ่งใบไม้', 'One branch with several green leaves.'), ('bamboo', 'ต้นไผ่', 'A cluster of three bamboo stems with leaves.'),
+    ('sprout', 'ต้นกล้า', 'A small sprout with two leaves growing from soil.'), ('tall-plant', 'ต้นไม้สูงในกระถาง', 'A tall leafy plant in a grey pot.'),
+])
+batch('สัตว์', 'S4', 'animals', 'สัตว์', [
+    ('bird', 'นกบิน', 'One small bird flying.'), ('cat', 'แมว', 'One sitting cat.'), ('dog', 'สุนัข', 'One sitting dog.'),
+    ('elephant', 'ช้างไทย', 'One Thai elephant, side view.'), ('fish', 'ปลา', 'One fish.'), ('butterfly', 'ผีเสื้อ', 'One butterfly.'),
+    ('rabbit', 'กระต่าย', 'One sitting rabbit.'), ('turtle', 'เต่า', 'One turtle walking.'), ('owl', 'นกฮูก', 'One owl on a short branch.'),
+    ('duck', 'เป็ด', 'One duck.'),
+])
+batch('อากาศและฤดูกาล', 'S4', 'weather', 'อากาศ', [
+    ('rain-cloud', 'เมฆฝน', 'One cloud with falling rain drops.'), ('storm', 'เมฆฟ้าผ่า', 'One dark cloud with a lightning bolt.'),
+    ('wind', 'ลมพัดใบไม้', 'Curved wind lines with two flying leaves.'), ('umbrella', 'ร่ม', 'One open umbrella.'),
+    ('water-drop', 'หยดน้ำ', 'One water drop.'), ('wave', 'คลื่น', 'One curling ocean wave.'),
+    ('autumn-leaves', 'ใบไม้ร่วง', 'Three falling leaves in gold and teal.'), ('thermometer', 'เทอร์โมมิเตอร์', 'One thermometer with no numbers.'),
+])
+batch('รูปทรงนามธรรม', 'S4', 'shapes', 'รูปทรง', [
+    ('blob-navy', 'ก้อนรูปทรงอิสระน้ำเงิน', 'One smooth organic blob shape in navy.'), ('blob-teal', 'ก้อนรูปทรงอิสระเขียวน้ำทะเล', 'One smooth organic blob shape in teal.'),
+    ('dot-grid', 'ตารางจุด', 'A square grid of small light-blue dots.'), ('wavy-line', 'เส้นคลื่น', 'One thick wavy line in royal blue.'),
+    ('ring', 'วงแหวน', 'One thick ring in gold.'), ('half-circle', 'ครึ่งวงกลม', 'One half circle in sky blue.'),
+    ('arch', 'ซุ้มโค้ง', 'One arch shape in teal.'), ('squiggle', 'เส้นขยุกขยิก', 'One playful squiggle line in navy.'),
+    ('sparkle', 'ประกายสี่แฉก', 'One four-pointed sparkle in gold.'), ('triangles', 'กลุ่มสามเหลี่ยม', 'Three small triangles of different sizes in blue tones.'),
+])
+batch('ของตกแต่งงานนำเสนอ', 'S4', 'decor', 'ของตกแต่ง', [
+    ('ribbon-banner', 'แถบริบบิ้นว่าง', 'One blank ribbon banner in navy with folded ends.'), ('badge', 'ป้ายตราว่าง', 'One blank round badge with a gold rim.'),
+    ('rounded-frame', 'กรอบมุมมน', 'One empty rounded-rectangle frame with a thin navy border.'), ('corner-geo', 'มุมเรขาคณิต', 'A geometric corner decoration made of lines and dots.'),
+    ('divider', 'เส้นแบ่ง', 'One horizontal divider line with a small diamond in the middle.'), ('confetti', 'คอนเฟตติ', 'A small cluster of navy, blue and gold confetti.'),
+    ('curved-arrow', 'ลูกศรโค้ง', 'One curved arrow.'), ('straight-arrow', 'ลูกศรตรง', 'One straight bold arrow pointing right.'),
+    ('speech-bubble', 'กล่องคำพูดว่าง', 'One empty speech bubble.'), ('laurel', 'ช่อมะกอก', 'One laurel wreath in gold.'),
+])
+batch('พื้นหลังองค์กร 3:2', 'S4', 'corporate-bg', 'พื้นหลังองค์กร', [
+    (s, t, d, '3:2', 'scene', sp) for s, t, d, sp in [
+        ('waves-bottom', 'คลื่นด้านล่าง', 'Layered smooth waves in navy, blue and teal along the bottom on a white background.', 'Leave the upper two thirds empty for text.'),
+        ('geo-corners', 'มุมเรขาคณิต', 'Geometric shapes in the top-left and bottom-right corners on a white background.', 'Leave the centre empty for text.'),
+        ('soft-blobs', 'ก้อนสีนุ่ม', 'Large soft blobs in light blue and teal at the edges on a white background.', 'Leave the centre empty for text.'),
+        ('dot-grid', 'ตารางจุดและรูปทรง', 'A light dot grid with a few circles and lines at the edges.', 'Leave the centre empty for text.'),
+        ('gold-lines', 'เส้นทองหรูหรา', 'Thin elegant gold lines and curves at the corners on a navy background.', 'Leave the centre empty for text.'),
+        ('city-silhouette', 'เงาเมือง', 'A light-blue city silhouette along the bottom on a white background.', 'Leave the upper two thirds empty for text.'),
+        ('network', 'เส้นเครือข่าย', 'Connected dots and lines like a network on the right side, navy background.', 'Leave the left half empty for text.'),
+        ('paper-layers', 'กระดาษซ้อนชั้น', 'Paper-cut layered curves in blue tones along the bottom-left.', 'Leave the upper right area empty for text.'),
+    ]
+])
+batch('ไอคอนเงิน', 'S5', 'money', 'ไอคอนเงิน', [
+    ('coin-stack', 'กองเหรียญ', f'Three stacks of coins. {NOSYM}'), ('banknotes', 'ปึกธนบัตร', f'A small stack of plain banknotes. {NOSYM}'),
+    ('wallet', 'กระเป๋าสตางค์', 'An open wallet with a card inside.'), ('piggy', 'กระปุกออมสิน', 'A piggy bank.'),
+    ('money-bag', 'ถุงเงิน', f'A tied money bag. {NOSYM}'), ('gold-bar', 'ทองคำแท่ง', f'Two stacked gold bars. {NOSYM}'),
+    ('falling-coins', 'เหรียญร่วง', f'Coins falling into an open hand. {NOSYM}'), ('savings-jar', 'โหลออมเงิน', f'A glass jar with coins. {NOSYM}'),
+    ('exchange', 'แลกเงิน', f'Two coins with two circular arrows around them. {NOSYM}'), ('receipt', 'ใบเสร็จ', 'A receipt with plain lines instead of text.'),
+])
+batch('ไอคอนธนาคาร', 'S5', 'banking', 'ไอคอนธนาคาร', [
+    ('bank', 'อาคารธนาคาร', f'A bank building with columns. {NOSYM}'), ('card', 'บัตร', 'A credit card with a chip and plain lines (no numbers).'),
+    ('atm', 'ตู้ ATM', 'An ATM machine with a blank screen.'), ('qr-pay', 'จ่ายด้วย QR', 'A smartphone showing a simple abstract square pattern like a QR code.'),
+    ('mobile-banking', 'แอปธนาคาร', 'A smartphone with a blank screen and a small shield.'), ('contactless', 'จ่ายแบบแตะ', 'A card with contactless wave lines.'),
+    ('vault', 'ตู้เซฟ', 'A round bank vault door.'), ('key', 'กุญแจ', 'One key.'),
+    ('shield-check', 'โล่ความปลอดภัย', 'A shield with a check mark.'), ('lock', 'แม่กุญแจ', 'A closed padlock.'),
+])
+batch('ไอคอนการเงินและธุรกิจ', 'S5', 'finance', 'ไอคอนการเงิน', [
+    ('bar-chart', 'กราฟแท่ง', 'A rising bar chart with three bars, no labels.'), ('pie-chart', 'กราฟวงกลม', 'A pie chart with three slices, no labels.'),
+    ('line-up', 'กราฟเส้นขาขึ้น', 'A line chart going up with an arrow, no labels.'), ('target', 'เป้าหมาย', 'A target with an arrow in the centre.'),
+    ('coin-plant', 'ต้นไม้เหรียญ', f'A small plant growing from a coin stack. {NOSYM}'), ('report', 'เอกสารรายงาน', 'A document with plain lines and a small chart (no text).'),
+    ('calendar', 'ปฏิทิน', 'A calendar page with an empty grid (no numbers).'), ('hourglass', 'นาฬิกาทราย', 'An hourglass.'),
+    ('handshake', 'จับมือ', 'Two hands shaking.'), ('briefcase', 'กระเป๋าเอกสาร', 'A briefcase.'),
+])
+batch('ไอคอนเป้าหมายชีวิตและประกัน', 'S5', 'life-goals', 'ไอคอนเป้าหมายชีวิต', [
+    ('house', 'บ้าน', 'A house.'), ('car', 'รถยนต์', 'A car, side view.'), ('graduation', 'การศึกษา', 'A graduation cap.'),
+    ('health', 'สุขภาพ', 'A heart with a pulse line.'), ('umbrella', 'ความคุ้มครอง', 'An umbrella over a small family of three simple figures.'),
+    ('travel', 'ท่องเที่ยว', 'An airplane.'), ('family', 'ครอบครัว', 'Three simple figures: two adults and a child.'),
+    ('wedding', 'แต่งงาน', 'Two linked rings.'), ('baby', 'ลูกน้อย', 'A baby stroller.'), ('retirement', 'เกษียณ', 'A rocking chair.'),
+])
+batch('เทศกาลและโอกาสพิเศษ', 'S4', 'festive', 'เทศกาล', [
+    ('fireworks', 'พลุ', 'Two bursting fireworks in gold and blue.'), ('lanterns', 'โคมไฟ', 'Three hanging round lanterns.'),
+    ('gift', 'กล่องของขวัญ', 'One navy gift box with a gold ribbon.'), ('red-envelope', 'ซองอั่งเปา', 'One red envelope with a plain gold pattern (no characters).'),
+    ('christmas-tree', 'ต้นคริสต์มาส', 'One simple decorated Christmas tree.'), ('lotus-offering', 'พานดอกบัว', 'A tray with lotus flowers.'),
+    ('balloons', 'ลูกโป่ง', 'Three balloons in navy, blue and gold.'), ('trophy', 'ถ้วยรางวัล', 'One gold trophy without engraving.'),
+    ('cake', 'เค้กฉลอง', 'A celebration cake with three candles.'), ('party-popper', 'ปาร์ตี้ป๊อปเปอร์', 'A party popper with confetti.'),
+])
+
 # ---------------------------------------------------------------- write
 def prompt_text(style, it, kind, aspect, space):
     rules = STICKER_RULES if kind == 'sticker' else SCENE_RULES.format(space=space or '')
@@ -402,11 +601,12 @@ for bi, (title, style, cat, cat_th, lst) in enumerate(B):
     md.append(f"สไตล์: {', '.join(f'{s} {STYLES[s]['th']}' for s in styles_used)} · {len(lst)} ภาพ\n")
     md.append('**วิธีใช้** (ทำตามทุกครั้ง)\n')
     if cat == 'anchor':
-        md.append('1. เปิดแชตใหม่ใน ChatGPT 1 แชตต่อ 1 สไตล์ (S1, S2, S3) ส่งคำสั่งทีละข้อ รอภาพเสร็จก่อนส่งข้อต่อไป\n'
+        md.append(f"1. เปิดแชตใหม่ใน ChatGPT 1 แชตต่อ 1 สไตล์ ({', '.join(styles_used)}) ส่งคำสั่งทีละข้อ"
+                  ' รอภาพเสร็จก่อนส่งข้อต่อไป\n'
                   '2. ภาพชุดนี้คือ "ภาพตั้งต้น" ที่จะใช้เป็นแบบของสไตล์ทั้งหมด ถ้าภาพไหนยังไม่สวย ให้สั่งสร้างใหม่จนพอใจก่อนไปชุดอื่น\n'
-                  '3. ดาวน์โหลดเป็น PNG แล้วตั้งชื่อไฟล์ตามที่ระบุ ใส่ไว้ในโฟลเดอร์ `illustrations/inbox/batch-00/`\n')
+                  f'3. ดาวน์โหลดเป็น PNG แล้วตั้งชื่อไฟล์ตามที่ระบุ ใส่ไว้ในโฟลเดอร์ `illustrations/inbox/{bname}/`\n')
     else:
-        md.append(f'1. เปิด **แชตใหม่** แล้ว **แนบภาพตั้งต้นของสไตล์ {style}** จากชุด 00 (เช่น `{style.lower()}-anchor-*.png`) พร้อมพิมพ์ประโยคแรกนี้ก่อน:\n'
+        md.append(f'1. เปิด **แชตใหม่** แล้ว **แนบภาพตั้งต้นของสไตล์ {style}** จากชุด {ANCHOR_BATCH[style]} (เช่น `{style.lower()}-anchor-*.png`) พร้อมพิมพ์ประโยคแรกนี้ก่อน:\n'
                   f'   > I will send you {len(lst)} separate image requests. Use exactly the same art style, line weight and colour palette as the attached reference image for every image. Make one image per request.\n'
                   '2. ส่งคำสั่งด้านล่าง **ทีละข้อ** รอภาพเสร็จก่อนส่งข้อต่อไป (อย่าส่งหลายข้อในข้อความเดียว จะทำให้ภาพมั่ว)\n'
                   f'3. ดาวน์โหลดเป็น PNG ตั้งชื่อไฟล์ตามที่ระบุ ใส่ไว้ในโฟลเดอร์ `illustrations/inbox/{bname}/`\n'
