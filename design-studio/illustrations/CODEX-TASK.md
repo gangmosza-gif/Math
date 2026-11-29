@@ -1,0 +1,54 @@
+# CODEX TASK — finish the missing illustrations (strict rules)
+
+This file overrides nothing in `AUTOMATION.md`; it makes it stricter. If anything is unclear, STOP and ask. Do not guess.
+
+## 0. Current state (do not redo)
+185 of 302 images are already in `design-studio/illustrations/inbox/`. Do NOT regenerate, overwrite, rename or delete them.
+
+## 1. What to make — only these, in this order
+| Step | Batch | Files |
+|---|---|---|
+| 1 | batch-31 | s3-social-bg-confetti, s3-social-bg-leaves, s3-social-bg-waves, s3-social-bg-food-flatlay, s3-social-bg-desk-flatlay |
+| 2 | batch-25, 26, 27, 28 | every item of these batches in `prompts.json` (40 images, style S3) |
+| 3 | batch-17 … batch-24 | every item of these batches in `prompts.json` (72 images) |
+
+Before every image: if `inbox/<batch>/<file>` already exists → skip it.
+
+## 2. How to make ONE image
+1. Open `illustrations/batches/<batch>-*.md`, find the section whose `ไฟล์:` line equals the file name.
+   Copy the text inside its ```text block **word for word** as the prompt. Do not shorten, translate or "improve" it.
+2. One request = one image = one file. Never a grid, sheet, collage or several variations in one image.
+3. Style reference: attach the anchors of the same style from `inbox/batch-00/` (`s1-anchor-*` / `s2-anchor-*` / `s3-anchor-*`).
+4. Size: 1:1 → 1024×1024 · 3:2 → 1536×1024 · 2:3 → 1024×1536. PNG.
+   `sticker` = transparent background (or plain #FFFFFF). `scene` = fills the canvas edge to edge.
+
+## 3. Check EVERY image before saving (all must be YES, otherwise regenerate — max 3 tries)
+- [ ] It shows **only** what the `Subject:` line says. **No extra objects** that the subject does not name
+      (e.g. "dishes and fruits" → no trophy, star, gift box, balloon, people, etc.).
+- [ ] The number of people/objects matches the subject (e.g. "two students" = exactly 2).
+- [ ] No text, letters, numbers, logos or watermarks (only exception: the one digit in batch-27 number items).
+- [ ] Nothing important is inside the outer 8% of the canvas; nothing is cut off at the edge.
+- [ ] Empty area is where the prompt asks ("centre empty", "upper two thirds empty" …).
+- [ ] Hands, faces and fingers are normal. Style matches the anchor (S1 flat / S2 line-wash / S3 glossy 3D).
+- [ ] It does not look almost the same as another image already in the same batch.
+
+If after 3 tries it still fails → do NOT save it in `inbox/`. Write it in the report as `FAILED` with the reason.
+
+## 4. Save and push
+- Save as `design-studio/illustrations/inbox/<batch>/<file>` — exact file name, `.png`.
+- After each batch: `git add design-studio/illustrations/inbox/<batch>` → `git commit -m "illustration: <batch>"` → `git push`.
+- Never deliver images only as a zip, a link, or files in your workspace. If push fails, stop and report the error.
+
+## 5. Report after each batch (required)
+Write a table in your reply:
+
+| file | subject (from prompt) | what is actually in the image | checks 1–7 | result |
+|---|---|---|---|---|
+
+Then **STOP and wait for "OK"** before starting the next batch.
+
+## 6. Never
+- Edit, rename or delete any file outside `illustrations/inbox/<batch>/` (code, prompts, tests, `public/`, this file).
+- Change prompt text, add new items, or pick a different file name.
+- Put anything in `public/illustrations/`.
+- Commit `_check/` folders.
