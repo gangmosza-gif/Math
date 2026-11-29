@@ -19,6 +19,13 @@ Before every image: if `inbox/<batch>/<file>` already exists → skip it.
    Copy the text inside its ```text block **word for word** as the prompt. Do not shorten, translate or "improve" it.
 2. One request = one image = one file. Never a grid, sheet, collage or several variations in one image.
 3. Style reference: attach the anchors of the same style from `inbox/batch-00/` (`s1-anchor-*` / `s2-anchor-*` / `s3-anchor-*`).
+   **Anchors are for STYLE ONLY (material, lighting, colours) — never copy their objects.**
+   The S3 anchors show a trophy, a star and a gift; they must NOT appear in other images unless the Subject names them.
+   - Attach **only ONE** anchor image per request, and pick one whose object is NOT similar to the new subject.
+   - For `scene` items (full-bleed backgrounds, e.g. batch-31): attach **no anchor at all**. The style text in the prompt is enough.
+   - Add this line at the very end of the prompt (the only allowed addition):
+     `Use the reference image only for rendering style. Do NOT include any object from the reference image. Draw only the objects named in Subject.`
+   - Retrying after a failure: also add `Problems to fix: <what was wrong>` at the end (e.g. `remove the trophy, star and gift box; keep all objects inside the 8% margin`).
 4. Size: 1:1 → 1024×1024 · 3:2 → 1536×1024 · 2:3 → 1024×1536. PNG.
    `sticker` = transparent background (or plain #FFFFFF). `scene` = fills the canvas edge to edge.
 
