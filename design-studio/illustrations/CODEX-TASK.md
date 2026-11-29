@@ -32,13 +32,13 @@ Set 2 style rules (they are already inside every prompt — check them on every 
 - Never draw currency symbols, numbers, letters or logos (no ฿, $, %, no text on screens, signs, cards or documents — screens and papers stay blank).
 - Style reference for S4/S5 = anchors in `inbox/batch-33/` (one anchor per request, never for scenes — same rule as section 2).
 
-### SET 3 — vendors, market and city in two styles (batch-55 … batch-59, 48 images, styles S6 and S7)
-Do Set 3 only when the owner says "Set 3". The same 22 subjects are drawn twice: S6 = detailed cartoon, S7 = minimal elegant.
+### SET 3 — vendors, markets, buildings, city corners, people in two styles (batch-55 … batch-65, 204 images, styles S6 and S7)
+Do Set 3 only when the owner says "Set 3". 5 groups × 20 subjects, each drawn twice: S6 = detailed cartoon, S7 = minimal elegant.
 | Step | Batch | Notes |
 |---|---|---|
 | A | batch-55 | 4 style anchors (s6-anchor-*, s7-anchor-*). No reference image. **STOP after this batch** for approval. |
-| B | batch-56, 57 | S6 detailed cartoon: vendors and customers (14), market and city (8, six of them 3:2 scenes) |
-| C | batch-58, 59 | S7 minimal elegant: the same subjects |
+| B | batch-56 … 60 | S6 detailed cartoon: vendors (20), markets (10 scenes + 10 stalls), buildings (20), city corners (20 scenes 3:2), people (20) |
+| C | batch-61 … 65 | S7 minimal elegant: the same 100 subjects in the same order |
 
 Set 3 style rules:
 - S6: realistic adult proportions, real faces, detailed clothes; **every person must look like a different individual** (age, hair, outfit). Thin dark-brown outlines, one cel-shading tone.

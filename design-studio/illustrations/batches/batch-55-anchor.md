@@ -1,4 +1,4 @@
-# ชุดที่ 55 · ภาพตั้งต้นสไตล์แม่ค้าและเมือง (ทำก่อนชุด 56–59)
+# ชุดที่ 55 · ภาพตั้งต้นสไตล์แม่ค้าและเมือง (ทำก่อนชุด 56–65)
 
 สไตล์: S6 การ์ตูนมีรายละเอียด (detailed cartoon), S7 มินิมอลเรียบหรู (minimal elegant) · 4 ภาพ
 
@@ -20,7 +20,7 @@
 ```text
 Detailed modern editorial cartoon illustration. Realistic adult body proportions and natural relaxed poses, natural faces with clear eyes, eyebrows, nose and mouth, individual hairstyles, natural Thai and Southeast Asian skin tones. Clothing has visible detail: fabric folds, patterns, aprons, sleeves, shoes and small accessories. Every person looks like a different real individual (different age, body shape, hairstyle and outfit). Clean thin dark-brown outlines, flat colours with one soft cel-shading tone, no gradients, no texture noise. Warm natural palette: terracotta, mustard yellow, leaf green, sky blue, cream, warm brown. Friendly, lively, real everyday Thai life.
 
-Subject: A woman vendor in her forties in a checked blouse and an apron, arranging bunches of bananas on a small wooden table, full body. Signs, awnings and packages are plain with no writing.
+Subject: A woman vendor in her forties in a checked blouse and an apron, arranging bunches of bananas on a small wooden table, full body. Signs, awnings, boxes and bags are plain with no writing.
 
 Canvas: 1024×1024 (square). Exactly ONE subject (or exactly the people listed), centred, the whole subject fully visible with an empty margin of at least 10% on every side. Transparent background (PNG with alpha channel). If transparency is not possible, use a plain pure white #FFFFFF background. Do NOT draw: any text, letters, numbers, words, Thai or English characters, logos, brand marks, watermark, signature, frame, border, ground line, or a checkerboard pattern.
 ```
@@ -35,7 +35,7 @@ Canvas: 1024×1024 (square). Exactly ONE subject (or exactly the people listed),
 ```text
 Detailed modern editorial cartoon illustration. Realistic adult body proportions and natural relaxed poses, natural faces with clear eyes, eyebrows, nose and mouth, individual hairstyles, natural Thai and Southeast Asian skin tones. Clothing has visible detail: fabric folds, patterns, aprons, sleeves, shoes and small accessories. Every person looks like a different real individual (different age, body shape, hairstyle and outfit). Clean thin dark-brown outlines, flat colours with one soft cel-shading tone, no gradients, no texture noise. Warm natural palette: terracotta, mustard yellow, leaf green, sky blue, cream, warm brown. Friendly, lively, real everyday Thai life.
 
-Subject: A small two-storey wooden Thai shop house with an open front, shelves of goods and potted plants. No people. Signs, awnings and packages are plain with no writing.
+Subject: A small two-storey wooden Thai shop house with an open front, shelves of goods and potted plants. No people. Signs, awnings, boxes and bags are plain with no writing.
 
 Canvas: 1024×1024 (square). Exactly ONE subject (or exactly the people listed), centred, the whole subject fully visible with an empty margin of at least 10% on every side. Transparent background (PNG with alpha channel). If transparency is not possible, use a plain pure white #FFFFFF background. Do NOT draw: any text, letters, numbers, words, Thai or English characters, logos, brand marks, watermark, signature, frame, border, ground line, or a checkerboard pattern.
 ```
@@ -50,7 +50,7 @@ Canvas: 1024×1024 (square). Exactly ONE subject (or exactly the people listed),
 ```text
 Minimal elegant flat illustration. Very few simple shapes, generous empty space, no outlines, no gradients, no texture, no shading. People are simplified and graceful with slightly elongated proportions and faceless heads (no eyes, no mouth drawn), simple clean clothing silhouettes, hair as one smooth shape. Muted refined palette only: deep navy #1E293B, warm sand #E7D8C9, terracotta #C2703D, sage green #8FA68E, soft cream #F5EFE6, muted gold #C9A227 (at most five colours in one image). Calm, premium and sophisticated, like a high-end lifestyle brand.
 
-Subject: A woman vendor in her forties in a checked blouse and an apron, arranging bunches of bananas on a small wooden table, full body. Signs, awnings and packages are plain with no writing.
+Subject: A woman vendor in her forties in a checked blouse and an apron, arranging bunches of bananas on a small wooden table, full body. Signs, awnings, boxes and bags are plain with no writing.
 
 Canvas: 1024×1024 (square). Exactly ONE subject (or exactly the people listed), centred, the whole subject fully visible with an empty margin of at least 10% on every side. Transparent background (PNG with alpha channel). If transparency is not possible, use a plain pure white #FFFFFF background. Do NOT draw: any text, letters, numbers, words, Thai or English characters, logos, brand marks, watermark, signature, frame, border, ground line, or a checkerboard pattern.
 ```
@@ -65,7 +65,7 @@ Canvas: 1024×1024 (square). Exactly ONE subject (or exactly the people listed),
 ```text
 Minimal elegant flat illustration. Very few simple shapes, generous empty space, no outlines, no gradients, no texture, no shading. People are simplified and graceful with slightly elongated proportions and faceless heads (no eyes, no mouth drawn), simple clean clothing silhouettes, hair as one smooth shape. Muted refined palette only: deep navy #1E293B, warm sand #E7D8C9, terracotta #C2703D, sage green #8FA68E, soft cream #F5EFE6, muted gold #C9A227 (at most five colours in one image). Calm, premium and sophisticated, like a high-end lifestyle brand.
 
-Subject: A small two-storey wooden Thai shop house with an open front, shelves of goods and potted plants. No people. Signs, awnings and packages are plain with no writing.
+Subject: A small two-storey wooden Thai shop house with an open front, shelves of goods and potted plants. No people. Signs, awnings, boxes and bags are plain with no writing.
 
 Canvas: 1024×1024 (square). Exactly ONE subject (or exactly the people listed), centred, the whole subject fully visible with an empty margin of at least 10% on every side. Transparent background (PNG with alpha channel). If transparency is not possible, use a plain pure white #FFFFFF background. Do NOT draw: any text, letters, numbers, words, Thai or English characters, logos, brand marks, watermark, signature, frame, border, ground line, or a checkerboard pattern.
 ```

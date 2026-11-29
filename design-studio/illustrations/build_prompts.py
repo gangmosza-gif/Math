@@ -616,47 +616,135 @@ batch('กระปุกออมสิน แบบน่ารัก', 'S3', 
     ('mom-baby', 'หมูแม่ลูก', f'Exactly two piggy banks side by side: one big pink piggy bank and one small light pink piggy bank, both smiling. {NOSYM}'),
 ])
 
-# ---- market & city: the same concepts drawn twice (S6 detailed cartoon, S7 minimal elegant)
-NOTEXT = 'Signs, awnings and packages are plain with no writing.'
-MARKET_PEOPLE = [
-    ('fruit-vendor', 'แม่ค้าผลไม้', 'A middle-aged woman vendor in a floral short-sleeved blouse and a striped apron, selling mangoes and oranges from a wooden cart, full body.'),
-    ('noodle-vendor', 'พ่อค้าก๋วยเตี๋ยว', 'A man in a white T-shirt, dark apron and a cloth headband cooking noodles at a small street noodle cart with a pot and bowls, full body.'),
-    ('flower-vendor', 'แม่ค้าพวงมาลัย', 'A young woman with long tied-back hair in a pastel blouse, threading jasmine garlands at a small table full of garlands, full body.'),
-    ('grill-vendor', 'แม่ค้าหมูปิ้ง', 'An older woman in a loose shirt and a patterned sarong, fanning a small charcoal grill with pork skewers, sitting on a low stool.'),
-    ('coffee-vendor', 'พ่อค้ากาแฟ', 'A young man with short hair in a denim apron and a cap, pouring iced coffee at a small mobile coffee stand.'),
-    ('vegetable-vendor', 'ลุงขายผัก', 'An elderly man in a straw hat, a faded short-sleeved shirt and rolled-up trousers, with two woven baskets full of vegetables.'),
-    ('dessert-vendor', 'แม่ค้าขนมไทย', 'A woman with a neat bun in a light blue blouse, arranging colourful Thai desserts in round trays on a table.'),
-    ('qr-payment', 'ลูกค้าสแกนจ่าย', 'Exactly two people at a fruit stall: a woman vendor holding up a small stand with an abstract square pattern like a QR code, and a young man customer in a polo shirt scanning it with his smartphone.'),
-    ('customer-basket', 'ลูกค้าถือตะกร้า', 'A young woman customer in a casual T-shirt and jeans, with a woven shopping basket on her arm, choosing tomatoes, full body.'),
-    ('customer-family', 'ครอบครัวจ่ายตลาด', 'Exactly three people walking together: a father, a mother and a child, carrying shopping bags with vegetables, full body.'),
-    ('customer-elderly', 'คุณยายจ่ายตลาด', 'An elderly woman with short grey hair in a modest blouse and long skirt, carrying a cloth bag and a folded umbrella, full body.'),
-    ('vendor-customer', 'แม่ค้ายื่นของให้ลูกค้า', 'Exactly two people: a smiling woman vendor behind a small counter handing a paper bag to a smiling woman customer in office clothes.'),
-    ('delivery-rider', 'ไรเดอร์ส่งของ', 'A delivery rider in a jacket and helmet sitting on a scooter with a plain square delivery box on the back.'),
-    ('market-stall', 'แผงตลาด', 'One empty market stall with a striped awning, wooden shelves of fruit and vegetables, hanging baskets and a small scale. No people.'),
-]
+# ---- Set 3: vendors, markets, buildings, city corners, people — 5 groups x 20, each drawn twice (S6 detailed, S7 minimal)
+NOTEXT = 'Signs, awnings, boxes and bags are plain with no writing.'
 TOP = 'Leave the upper third of the image calm and simple for a title.'
-CITY_PLACES = [
-    ('morning-market', 'ตลาดเช้า', 'A morning market lane with stalls under colourful awnings on both sides and a few shoppers.', '3:2', 'scene', TOP),
-    ('floating-market', 'ตลาดน้ำ', 'A Thai floating market: a canal with two wooden boats loaded with fruit, vendors in straw hats, wooden houses on the bank.', '3:2', 'scene', TOP),
-    ('night-market', 'ตลาดนัดกลางคืน', 'A night market with string lights, food stalls and a few people walking.', '3:2', 'scene', TOP),
-    ('shophouse-row', 'ตึกแถว', 'A row of four old Thai shophouses with shutters, balconies, potted plants and a few hanging lanterns.', '3:2', 'scene', 'Leave the sky area at the top empty.'),
-    ('city-corner', 'มุมเมือง', 'A city street corner with a small cafe, trees on the pavement, a zebra crossing and two pedestrians.', '3:2', 'scene', TOP),
-    ('skyline', 'เส้นขอบฟ้าเมือง', 'A modern city skyline at dusk with tall office towers and a river in front.', '3:2', 'scene', 'Leave the upper half of the sky empty.'),
+def sc(slug, th, desc, space=TOP):
+    return (slug, th, desc, '3:2', 'scene', space)
+VENDORS = [
+    ('fruit', 'แม่ค้าผลไม้', 'A middle-aged woman vendor in a floral short-sleeved blouse and a striped apron, selling mangoes and oranges from a wooden cart, full body.'),
+    ('noodle', 'พ่อค้าก๋วยเตี๋ยว', 'A man in a white T-shirt, dark apron and a cloth headband cooking noodles at a small street noodle cart with a pot and bowls, full body.'),
+    ('garland', 'แม่ค้าพวงมาลัย', 'A young woman with long tied-back hair in a pastel blouse, threading jasmine garlands at a small table full of garlands.'),
+    ('grill', 'แม่ค้าหมูปิ้ง', 'An older woman in a loose shirt and a patterned sarong, fanning a small charcoal grill with pork skewers, sitting on a low stool.'),
+    ('coffee', 'พ่อค้ากาแฟ', 'A young man with short hair in a denim apron and a cap, pouring iced coffee at a small mobile coffee stand.'),
+    ('vegetable', 'ลุงขายผัก', 'An elderly man in a straw hat, a faded short-sleeved shirt and rolled-up trousers, with two woven baskets full of vegetables.'),
+    ('dessert', 'แม่ค้าขนมไทย', 'A woman with a neat bun in a light blue blouse, arranging colourful Thai desserts in round trays on a table.'),
+    ('papaya-salad', 'แม่ค้าส้มตำ', 'A plump woman in a loose T-shirt and a checked sarong, pounding papaya salad in a clay mortar at a small stall.'),
+    ('fish', 'พ่อค้าปลา', 'A sturdy man in a sleeveless shirt, rubber boots and a long plastic apron, with a tray of fish on ice.'),
+    ('coconut', 'พ่อค้ามะพร้าว', 'A slim young man in a tank top and shorts, opening a green coconut at a cart piled with coconuts.'),
+    ('flowers', 'แม่ค้าดอกไม้', 'A woman in a cardigan and long skirt with buckets of roses and sunflowers around her.'),
+    ('clothes', 'แม่ค้าเสื้อผ้า', 'A young woman in a hijab and a long tunic, hanging shirts on a clothes rack at her stall.'),
+    ('fried-chicken', 'พ่อค้าไก่ทอด', 'A chubby middle-aged man with glasses in a polo shirt, frying chicken in a big wok at a street cart.'),
+    ('bubble-tea', 'แม่ค้าชานมไข่มุก', 'A teenage girl with a ponytail in a cap and apron, shaking a cup of bubble tea at a small kiosk.'),
+    ('mango-sticky-rice', 'ยายขายข้าวเหนียวมะม่วง', 'A grandmother with grey hair in a traditional Thai lace-neck blouse, slicing mango next to a basket of sticky rice.'),
+    ('roti', 'พ่อค้าโรตี', 'A bearded man in a white kufi cap and a short-sleeved shirt, flipping roti on a flat griddle cart.'),
+    ('steamed-buns', 'พ่อค้าซาลาเปา', 'A man in a white chef jacket and a small white cap, lifting the lid of stacked bamboo steamers with buns.'),
+    ('live-seller', 'แม่ค้าไลฟ์ขายของ', 'A young woman with dyed brown hair in a trendy oversized shirt, holding up a dress in front of a phone on a tripod.'),
+    ('ice-cream', 'พ่อค้าไอติม', 'A man in a bucket hat and striped shirt pushing a small ice cream cart with a bell.'),
+    ('grocery', 'เจ้าของร้านโชห่วย', 'A middle-aged woman with short hair and reading glasses standing behind a counter of a small grocery shop with shelves of goods.'),
+]
+MARKETS = [
+    sc('morning', 'ตลาดเช้า', 'A morning market lane with stalls under colourful awnings on both sides and a few shoppers.'),
+    sc('floating', 'ตลาดน้ำ', 'A Thai floating market: a canal with two wooden boats loaded with fruit, vendors in straw hats, wooden houses on the bank.'),
+    sc('night', 'ตลาดนัดกลางคืน', 'A night market with string lights, food stalls and a few people walking.'),
+    sc('wet-market', 'ตลาดสด', 'Inside a fresh market hall: rows of stalls with vegetables, fruit and fish under hanging lamps, a few shoppers.'),
+    sc('railway', 'ตลาดริมทางรถไฟ', 'A market along railway tracks with umbrellas and awnings over stalls on both sides of the rails.'),
+    sc('flower-market', 'ตลาดดอกไม้', 'A flower market lane full of buckets of colourful flowers and jasmine garlands.'),
+    sc('street-food', 'ซอยสตรีทฟู้ด', 'A narrow street food alley with carts, small plastic tables and stools, and steam rising from pots.'),
+    sc('weekend', 'ตลาดนัดสุดสัปดาห์', 'A weekend market with rows of white tents, clothes racks and handicraft stalls.'),
+    sc('riverside', 'ตลาดริมน้ำ', 'A riverside market with wooden walkways, old wooden shops and a calm river.'),
+    sc('rainy', 'ตลาดวันฝนตก', 'A market on a rainy day with shoppers under umbrellas and wet reflective pavement.'),
+    ('fruit-stall', 'แผงผลไม้', 'One empty fruit stall with a striped awning and wooden crates of mangoes, bananas and oranges. No people.'),
+    ('vegetable-stall', 'แผงผัก', 'One empty vegetable stall with baskets of greens, tomatoes, chillies and a small hanging scale. No people.'),
+    ('fish-stall', 'แผงปลา', 'One empty fish stall with fish and shrimp on crushed ice in metal trays. No people.'),
+    ('flower-stall', 'แผงดอกไม้', 'One empty flower stall with buckets of roses, lotus and sunflowers. No people.'),
+    ('clothes-stall', 'แผงเสื้อผ้า', 'One empty clothes stall with a rack of shirts and folded clothes on a table under a tent. No people.'),
+    ('food-cart', 'รถเข็นอาหาร', 'One empty street food cart with a glass cabinet, a pot and a small umbrella. No people.'),
+    ('dessert-stall', 'แผงขนม', 'One empty Thai dessert stall with round trays of colourful sweets and banana-leaf packets. No people.'),
+    ('coffee-cart', 'รถกาแฟ', 'One small mobile coffee cart with a coffee machine and cups. No people.'),
+    ('tables-stools', 'โต๊ะและเก้าอี้ตลาด', 'One small metal table with two plastic stools and a bowl of noodles on it. No people.'),
+    ('umbrella-stall', 'แผงร่มใหญ่', 'One small stall under a big round market umbrella with baskets of goods. No people.'),
+]
+BUILDINGS = [
     ('office-tower', 'ตึกสำนักงาน', 'One modern glass office tower with a small plaza and two trees in front.'),
     ('bank-branch', 'สาขาธนาคาร', 'One small modern bank branch storefront with glass doors, a blank sign board and two potted plants.'),
+    ('shophouse', 'ตึกแถวเก่า', 'One old three-storey Thai shophouse with folding shutters, a balcony and potted plants.'),
+    ('wooden-house', 'บ้านไม้ไทย', 'One traditional Thai wooden house on stilts with a steep roof.'),
+    ('condo', 'คอนโด', 'One modern condominium tower with balconies.'),
+    ('mini-mart', 'ร้านสะดวกซื้อ', 'One small convenience store with glass front and a blank sign (no brand).'),
+    ('cafe', 'คาเฟ่', 'One small cafe building with large windows, an awning and outdoor seats.'),
+    ('temple', 'วัดไทย', 'One Thai temple hall with layered roofs and golden roof ornaments.'),
+    ('school', 'อาคารเรียน', 'One three-storey school building with a flagpole without flag text.'),
+    ('hospital', 'โรงพยาบาล', 'One modern hospital building with an entrance canopy and a blank sign (no cross symbol).'),
+    ('mall', 'ห้างสรรพสินค้า', 'One large modern shopping mall with a glass facade and a blank sign.'),
+    ('train-station', 'สถานีรถไฟ', 'One classic train station building with arched windows and a clock without numbers.'),
+    ('warehouse', 'โกดัง', 'One warehouse building with a roller door and stacked boxes in front.'),
+    ('post-office', 'ที่ทำการไปรษณีย์', 'One small post office building with a blank sign and a mailbox in front.'),
+    ('government', 'อาคารราชการ', 'One white government building with columns and wide front steps.'),
+    ('family-house', 'บ้านเดี่ยว', 'One modern two-storey family house with a small garden and a gate.'),
+    ('townhouse', 'ทาวน์เฮาส์', 'One row of three identical modern townhouses.'),
+    ('sino-portuguese', 'ตึกชิโนโปรตุกีส', 'One colourful Sino-Portuguese style shophouse with arched windows and decorative details.'),
+    ('skyscrapers', 'กลุ่มตึกสูง', 'A group of three tall modern skyscrapers of different heights.'),
+    ('clock-tower', 'หอนาฬิกา', 'One clock tower with a clock face without numbers.'),
+]
+CITY = [
+    sc('corner-cafe', 'หัวมุมถนนกับคาเฟ่', 'A city street corner with a small cafe, trees on the pavement, a zebra crossing and two pedestrians.'),
+    sc('skyline', 'เส้นขอบฟ้าเมือง', 'A modern city skyline at dusk with tall office towers and a river in front.', 'Leave the upper half of the sky empty.'),
+    sc('shophouse-row', 'แถวตึกแถว', 'A row of four old Thai shophouses with shutters, balconies, potted plants and a few hanging lanterns.', 'Leave the sky area at the top empty.'),
+    sc('crossing', 'ทางม้าลายชั่วโมงเร่งด่วน', 'A busy zebra crossing with office workers crossing the street in the morning.'),
+    sc('park', 'สวนสาธารณะในเมือง', 'A city park with a lake, trees, a jogging path and office towers in the background.'),
+    sc('riverside', 'ทางเดินริมแม่น้ำ', 'A riverside promenade with benches, lamps and boats on the river.'),
+    sc('skytrain', 'รถไฟฟ้าลอยฟ้า', 'An elevated skytrain passing over a city road with cars below.'),
+    sc('bus-stop', 'ป้ายรถเมล์', 'A city bus stop with a shelter, two people waiting and a bus arriving.'),
+    sc('soi', 'ซอยเล็กในเมือง', 'A small narrow city alley with potted plants, motorbikes parked and hanging electric wires.'),
+    sc('rooftop', 'วิวจากดาดฟ้า', 'A view from a rooftop terrace with plants over a city of buildings.'),
+    sc('rainy-street', 'ถนนวันฝนตก', 'A city street in the rain with people under umbrellas and reflections on the road.'),
+    sc('night-city', 'เมืองยามค่ำคืน', 'A city street at night with glowing windows and street lights.'),
+    sc('motorbike-taxi', 'วินมอเตอร์ไซค์', 'A motorbike taxi stand at the mouth of a soi with riders in plain vests (no numbers) waiting.'),
+    sc('canal-bridge', 'คลองกับสะพาน', 'A city canal with a small arched bridge, trees and old houses along the water.'),
+    sc('plaza', 'ลานกลางเมือง', 'A city plaza with a fountain, benches and a few people walking.'),
+    sc('office-district', 'ย่านสำนักงานยามเช้า', 'An office district in the morning with glass towers and people walking to work.'),
+    sc('bike-lane', 'ถนนมีเลนจักรยาน', 'A tree-lined city street with a bike lane and one cyclist.'),
+    sc('old-town', 'ย่านเมืองเก่า', 'An old town street with colourful old shophouses and red lanterns overhead.'),
+    sc('intersection', 'สี่แยกในเมือง', 'A city intersection seen from above with cars, traffic lights and crossings (signs blank).'),
+    sc('footbridge', 'สะพานลอยคนข้าม', 'A pedestrian footbridge over a wide city road with people walking on it.'),
+]
+PEOPLE = [
+    ('shopper-basket', 'ลูกค้าถือตะกร้า', 'A young woman in a casual T-shirt and jeans, with a woven shopping basket on her arm, choosing tomatoes, full body.'),
+    ('family-shopping', 'ครอบครัวจ่ายตลาด', 'Exactly three people walking together: a father, a mother and a child, carrying shopping bags with vegetables, full body.'),
+    ('grandma-shopping', 'คุณยายจ่ายตลาด', 'An elderly woman with short grey hair in a modest blouse and long skirt, carrying a cloth bag and a folded umbrella, full body.'),
+    ('handoff', 'แม่ค้ายื่นของให้ลูกค้า', 'Exactly two people: a smiling woman vendor behind a small counter handing a paper bag to a smiling woman customer in office clothes.'),
+    ('qr-payment', 'ลูกค้าสแกนจ่าย', 'Exactly two people: a woman vendor holding up a small stand with an abstract square pattern like a QR code, and a young man in a polo shirt scanning it with his smartphone.'),
+    ('rider', 'ไรเดอร์ส่งของ', 'A delivery rider in a jacket and helmet sitting on a scooter with a plain square delivery box on the back.'),
+    ('office-woman', 'สาวออฟฟิศถือกาแฟ', 'A woman in a blazer and pencil skirt holding a coffee cup and a handbag, walking, full body.'),
+    ('businessman', 'นักธุรกิจคุยโทรศัพท์', 'A man in a grey suit and tie talking on his phone while holding a briefcase, full body.'),
+    ('university-student', 'นักศึกษา', 'A university student in a white shirt and black skirt with a backpack and books, full body.'),
+    ('pregnant-woman', 'คุณแม่ตั้งครรภ์', 'A pregnant woman in a loose maxi dress holding a small shopping bag, full body.'),
+    ('wheelchair', 'ชายนั่งวีลแชร์', 'A man in a wheelchair wearing a casual shirt, smiling, holding a shopping bag on his lap.'),
+    ('father-shoulders', 'พ่อขี่คอลูก', 'Exactly two people: a father carrying his small daughter on his shoulders.'),
+    ('friends', 'เพื่อนวัยรุ่น', 'Exactly two teenage friends in casual streetwear laughing and holding bubble tea cups.'),
+    ('tourist', 'นักท่องเที่ยว', 'A foreign tourist with a big backpack, a sun hat and a camera, looking at a folded map.'),
+    ('cyclist', 'พนักงานปั่นจักรยาน', 'An office worker in a shirt and trousers riding a bicycle with a bag in the front basket.'),
+    ('grandma-grandchild', 'ยายจูงหลาน', 'Exactly two people: a grandmother holding hands with her small grandson.'),
+    ('hijab-shopper', 'หญิงมุสลิมจ่ายตลาด', 'A woman in a hijab and long dress carrying a basket of vegetables, full body.'),
+    ('jogger', 'คนวิ่งออกกำลังกาย', 'A middle-aged man in sportswear and running shoes jogging.'),
+    ('stroller', 'แม่เข็นรถเข็นเด็ก', 'A young mother in a T-shirt and jeans pushing a baby stroller.'),
+    ('hoodie', 'หนุ่มถือโน้ตบุ๊ก', 'A young man in a hoodie and sneakers carrying a laptop bag and looking at his phone, full body.'),
 ]
 def concept(items):
     return [(x[0], x[1], f'{x[2]} {NOTEXT}', *x[3:]) for x in items]
 ANCHOR_VENDOR = f'A woman vendor in her forties in a checked blouse and an apron, arranging bunches of bananas on a small wooden table, full body. {NOTEXT}'
 ANCHOR_SHOP = f'A small two-storey wooden Thai shop house with an open front, shelves of goods and potted plants. No people. {NOTEXT}'
-batch('ภาพตั้งต้นสไตล์แม่ค้าและเมือง (ทำก่อนชุด 56–59)', 'MIX', 'anchor', 'ภาพตั้งต้น', [
+batch('ภาพตั้งต้นสไตล์แม่ค้าและเมือง (ทำก่อนชุด 56–65)', 'MIX', 'anchor', 'ภาพตั้งต้น', [
     ('S6|anchor-vendor', 'แม่ค้ากล้วย (มีรายละเอียด)', ANCHOR_VENDOR), ('S6|anchor-shop', 'ร้านค้าไม้ (มีรายละเอียด)', ANCHOR_SHOP),
     ('S7|anchor-vendor', 'แม่ค้ากล้วย (มินิมอล)', ANCHOR_VENDOR), ('S7|anchor-shop', 'ร้านค้าไม้ (มินิมอล)', ANCHOR_SHOP),
 ])
-batch('แม่ค้าและลูกค้า (การ์ตูนมีรายละเอียด)', 'S6', 'market', 'แม่ค้าและตลาด', concept(MARKET_PEOPLE))
-batch('ตลาดและมุมเมือง (การ์ตูนมีรายละเอียด)', 'S6', 'city', 'ตลาดและเมือง', concept(CITY_PLACES))
-batch('แม่ค้าและลูกค้า (มินิมอลเรียบหรู)', 'S7', 'market', 'แม่ค้าและตลาด', concept(MARKET_PEOPLE))
-batch('ตลาดและมุมเมือง (มินิมอลเรียบหรู)', 'S7', 'city', 'ตลาดและเมือง', concept(CITY_PLACES))
+for _st, _name in (('S6', 'การ์ตูนมีรายละเอียด'), ('S7', 'มินิมอลเรียบหรู')):
+    batch(f'แม่ค้า ({_name})', _st, 'vendor', 'แม่ค้า', concept(VENDORS))
+    batch(f'ตลาด ({_name})', _st, 'market', 'ตลาด', concept(MARKETS))
+    batch(f'ตึกและอาคาร ({_name})', _st, 'building', 'ตึก', concept(BUILDINGS))
+    batch(f'มุมเมือง ({_name})', _st, 'city', 'มุมเมือง', concept(CITY))
+    batch(f'ผู้คน ({_name})', _st, 'people', 'ผู้คน', concept(PEOPLE))
 
 # ---------------------------------------------------------------- write
 def prompt_text(style, it, kind, aspect, space):
