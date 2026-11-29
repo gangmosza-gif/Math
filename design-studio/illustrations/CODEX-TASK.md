@@ -32,6 +32,20 @@ Set 2 style rules (they are already inside every prompt — check them on every 
 - Never draw currency symbols, numbers, letters or logos (no ฿, $, %, no text on screens, signs, cards or documents — screens and papers stay blank).
 - Style reference for S4/S5 = anchors in `inbox/batch-33/` (one anchor per request, never for scenes — same rule as section 2).
 
+### SET 3 — vendors, market and city in two styles (batch-55 … batch-59, 48 images, styles S6 and S7)
+Do Set 3 only when the owner says "Set 3". The same 22 subjects are drawn twice: S6 = detailed cartoon, S7 = minimal elegant.
+| Step | Batch | Notes |
+|---|---|---|
+| A | batch-55 | 4 style anchors (s6-anchor-*, s7-anchor-*). No reference image. **STOP after this batch** for approval. |
+| B | batch-56, 57 | S6 detailed cartoon: vendors and customers (14), market and city (8, six of them 3:2 scenes) |
+| C | batch-58, 59 | S7 minimal elegant: the same subjects |
+
+Set 3 style rules:
+- S6: realistic adult proportions, real faces, detailed clothes; **every person must look like a different individual** (age, hair, outfit). Thin dark-brown outlines, one cel-shading tone.
+- S7: very few shapes, lots of empty space, **faceless heads**, no outlines, no shading, only the 6 listed muted colours. Must look premium, not childish.
+- No writing anywhere: signs, awnings, boxes and bags stay blank. The QR item is an abstract square pattern only.
+- Style reference = anchors in `inbox/batch-55/` (one anchor per request, never for scenes).
+
 ## 2. How to make ONE image
 1. Open `illustrations/batches/<batch>-*.md`, find the section whose `ไฟล์:` line equals the file name.
    Copy the text inside its ```text block **word for word** as the prompt. Do not shorten, translate or "improve" it.

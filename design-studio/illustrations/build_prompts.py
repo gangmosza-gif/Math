@@ -50,9 +50,26 @@ STYLES = {
                'no texture. Use only: navy #0B2545, royal blue #1D4ED8, light blue #BFDBFE and one small warm gold accent #F5B700. '
                'Front view or a simple three-quarter view, clean and minimal like a professional banking app icon set.'),
     },
+    'S6': {
+        'th': 'การ์ตูนมีรายละเอียด (detailed cartoon)',
+        'en': ('Detailed modern editorial cartoon illustration. Realistic adult body proportions and natural relaxed poses, '
+               'natural faces with clear eyes, eyebrows, nose and mouth, individual hairstyles, natural Thai and Southeast Asian '
+               'skin tones. Clothing has visible detail: fabric folds, patterns, aprons, sleeves, shoes and small accessories. '
+               'Every person looks like a different real individual (different age, body shape, hairstyle and outfit). '
+               'Clean thin dark-brown outlines, flat colours with one soft cel-shading tone, no gradients, no texture noise. '
+               'Warm natural palette: terracotta, mustard yellow, leaf green, sky blue, cream, warm brown. Friendly, lively, real everyday Thai life.'),
+    },
+    'S7': {
+        'th': 'มินิมอลเรียบหรู (minimal elegant)',
+        'en': ('Minimal elegant flat illustration. Very few simple shapes, generous empty space, no outlines, no gradients, no texture, '
+               'no shading. People are simplified and graceful with slightly elongated proportions and faceless heads (no eyes, '
+               'no mouth drawn), simple clean clothing silhouettes, hair as one smooth shape. Muted refined palette only: deep navy #1E293B, '
+               'warm sand #E7D8C9, terracotta #C2703D, sage green #8FA68E, soft cream #F5EFE6, muted gold #C9A227 '
+               '(at most five colours in one image). Calm, premium and sophisticated, like a high-end lifestyle brand.'),
+    },
 }
 # anchors (style reference images) for each style live in this batch
-ANCHOR_BATCH = {'S1': '00', 'S2': '00', 'S3': '00', 'S4': '33', 'S5': '33'}
+ANCHOR_BATCH = {'S1': '00', 'S2': '00', 'S3': '00', 'S4': '33', 'S5': '33', 'S6': '55', 'S7': '55'}
 
 STICKER_RULES = ('Exactly ONE subject (or exactly the people listed), centred, the whole subject fully visible with an empty margin '
                  'of at least 10% on every side. Transparent background (PNG with alpha channel). If transparency is not possible, '
@@ -598,6 +615,48 @@ batch('กระปุกออมสิน แบบน่ารัก', 'S3', 
     ('grad-cap', 'หมูใส่หมวกรับปริญญา', f'One mint green piggy bank wearing a small navy graduation cap (saving for education). {NOSYM}'),
     ('mom-baby', 'หมูแม่ลูก', f'Exactly two piggy banks side by side: one big pink piggy bank and one small light pink piggy bank, both smiling. {NOSYM}'),
 ])
+
+# ---- market & city: the same concepts drawn twice (S6 detailed cartoon, S7 minimal elegant)
+NOTEXT = 'Signs, awnings and packages are plain with no writing.'
+MARKET_PEOPLE = [
+    ('fruit-vendor', 'แม่ค้าผลไม้', 'A middle-aged woman vendor in a floral short-sleeved blouse and a striped apron, selling mangoes and oranges from a wooden cart, full body.'),
+    ('noodle-vendor', 'พ่อค้าก๋วยเตี๋ยว', 'A man in a white T-shirt, dark apron and a cloth headband cooking noodles at a small street noodle cart with a pot and bowls, full body.'),
+    ('flower-vendor', 'แม่ค้าพวงมาลัย', 'A young woman with long tied-back hair in a pastel blouse, threading jasmine garlands at a small table full of garlands, full body.'),
+    ('grill-vendor', 'แม่ค้าหมูปิ้ง', 'An older woman in a loose shirt and a patterned sarong, fanning a small charcoal grill with pork skewers, sitting on a low stool.'),
+    ('coffee-vendor', 'พ่อค้ากาแฟ', 'A young man with short hair in a denim apron and a cap, pouring iced coffee at a small mobile coffee stand.'),
+    ('vegetable-vendor', 'ลุงขายผัก', 'An elderly man in a straw hat, a faded short-sleeved shirt and rolled-up trousers, with two woven baskets full of vegetables.'),
+    ('dessert-vendor', 'แม่ค้าขนมไทย', 'A woman with a neat bun in a light blue blouse, arranging colourful Thai desserts in round trays on a table.'),
+    ('qr-payment', 'ลูกค้าสแกนจ่าย', 'Exactly two people at a fruit stall: a woman vendor holding up a small stand with an abstract square pattern like a QR code, and a young man customer in a polo shirt scanning it with his smartphone.'),
+    ('customer-basket', 'ลูกค้าถือตะกร้า', 'A young woman customer in a casual T-shirt and jeans, with a woven shopping basket on her arm, choosing tomatoes, full body.'),
+    ('customer-family', 'ครอบครัวจ่ายตลาด', 'Exactly three people walking together: a father, a mother and a child, carrying shopping bags with vegetables, full body.'),
+    ('customer-elderly', 'คุณยายจ่ายตลาด', 'An elderly woman with short grey hair in a modest blouse and long skirt, carrying a cloth bag and a folded umbrella, full body.'),
+    ('vendor-customer', 'แม่ค้ายื่นของให้ลูกค้า', 'Exactly two people: a smiling woman vendor behind a small counter handing a paper bag to a smiling woman customer in office clothes.'),
+    ('delivery-rider', 'ไรเดอร์ส่งของ', 'A delivery rider in a jacket and helmet sitting on a scooter with a plain square delivery box on the back.'),
+    ('market-stall', 'แผงตลาด', 'One empty market stall with a striped awning, wooden shelves of fruit and vegetables, hanging baskets and a small scale. No people.'),
+]
+TOP = 'Leave the upper third of the image calm and simple for a title.'
+CITY_PLACES = [
+    ('morning-market', 'ตลาดเช้า', 'A morning market lane with stalls under colourful awnings on both sides and a few shoppers.', '3:2', 'scene', TOP),
+    ('floating-market', 'ตลาดน้ำ', 'A Thai floating market: a canal with two wooden boats loaded with fruit, vendors in straw hats, wooden houses on the bank.', '3:2', 'scene', TOP),
+    ('night-market', 'ตลาดนัดกลางคืน', 'A night market with string lights, food stalls and a few people walking.', '3:2', 'scene', TOP),
+    ('shophouse-row', 'ตึกแถว', 'A row of four old Thai shophouses with shutters, balconies, potted plants and a few hanging lanterns.', '3:2', 'scene', 'Leave the sky area at the top empty.'),
+    ('city-corner', 'มุมเมือง', 'A city street corner with a small cafe, trees on the pavement, a zebra crossing and two pedestrians.', '3:2', 'scene', TOP),
+    ('skyline', 'เส้นขอบฟ้าเมือง', 'A modern city skyline at dusk with tall office towers and a river in front.', '3:2', 'scene', 'Leave the upper half of the sky empty.'),
+    ('office-tower', 'ตึกสำนักงาน', 'One modern glass office tower with a small plaza and two trees in front.'),
+    ('bank-branch', 'สาขาธนาคาร', 'One small modern bank branch storefront with glass doors, a blank sign board and two potted plants.'),
+]
+def concept(items):
+    return [(x[0], x[1], f'{x[2]} {NOTEXT}', *x[3:]) for x in items]
+ANCHOR_VENDOR = f'A woman vendor in her forties in a checked blouse and an apron, arranging bunches of bananas on a small wooden table, full body. {NOTEXT}'
+ANCHOR_SHOP = f'A small two-storey wooden Thai shop house with an open front, shelves of goods and potted plants. No people. {NOTEXT}'
+batch('ภาพตั้งต้นสไตล์แม่ค้าและเมือง (ทำก่อนชุด 56–59)', 'MIX', 'anchor', 'ภาพตั้งต้น', [
+    ('S6|anchor-vendor', 'แม่ค้ากล้วย (มีรายละเอียด)', ANCHOR_VENDOR), ('S6|anchor-shop', 'ร้านค้าไม้ (มีรายละเอียด)', ANCHOR_SHOP),
+    ('S7|anchor-vendor', 'แม่ค้ากล้วย (มินิมอล)', ANCHOR_VENDOR), ('S7|anchor-shop', 'ร้านค้าไม้ (มินิมอล)', ANCHOR_SHOP),
+])
+batch('แม่ค้าและลูกค้า (การ์ตูนมีรายละเอียด)', 'S6', 'market', 'แม่ค้าและตลาด', concept(MARKET_PEOPLE))
+batch('ตลาดและมุมเมือง (การ์ตูนมีรายละเอียด)', 'S6', 'city', 'ตลาดและเมือง', concept(CITY_PLACES))
+batch('แม่ค้าและลูกค้า (มินิมอลเรียบหรู)', 'S7', 'market', 'แม่ค้าและตลาด', concept(MARKET_PEOPLE))
+batch('ตลาดและมุมเมือง (มินิมอลเรียบหรู)', 'S7', 'city', 'ตลาดและเมือง', concept(CITY_PLACES))
 
 # ---------------------------------------------------------------- write
 def prompt_text(style, it, kind, aspect, space):
