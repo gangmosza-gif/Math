@@ -150,8 +150,13 @@ async function selectLast() {
 async function ctxPops(kind) {
   const acts = await page.$$eval('.ctxbar [data-act]', (b) => b.map((x) => x.dataset.act).filter((a) => /^(pop:|color:|text-align|smart-edit|shape-text-edit)/.test(a)));
   for (const a of [...new Set(acts)]) {
-    const el = await page.$(`.ctxbar [data-act="${a}"]`);
-    if (!el || !(await el.isVisible())) { issues.push({ label: `${kind} ${a}`, file: '-', list: ['ปุ่มในแถบเครื่องมือมองไม่เห็น (ถูกซ่อน/ล้น)'] }); continue; }
+    let el = await page.$(`.ctxbar [data-act="${a}"]`);
+    // narrow screens: tools that do not fit are in the toolbar's "⋯ more" menu — open it and use the tool from there
+    if (el && !(await el.isVisible()) && (await el.evaluate((e) => e.classList.contains('ctx-over')))) {
+      await page.click('.ctxbar .ctx-more'); await wait(250);
+      el = await page.$(`.ctx-more-list [data-act="${a}"]`);
+    }
+    if (!el || !(await el.isVisible())) { issues.push({ label: `${kind} ${a}`, file: '-', list: ['ปุ่มในแถบเครื่องมือมองไม่เห็น (ถูกซ่อน/ล้น และไม่อยู่ในเมนู ⋯)'] }); continue; }
     await el.click();
     await wait(450);
     await snap(`${kind} › ${a}`);
@@ -248,7 +253,7 @@ async function ctxPops(kind) {
       ['รูปภาพ', () => page.evaluate(async () => { const c = document.createElement('canvas'); c.width = 400; c.height = 300; const g = c.getContext('2d'); const gr = g.createLinearGradient(0, 0, 400, 300); gr.addColorStop(0, '#f80'); gr.addColorStop(1, '#08f'); g.fillStyle = gr; g.fillRect(0, 0, 400, 300); await __lai.addImage(c.toDataURL()); })],
       ['รูปจากคลัง', () => panel('photos').then(() => wait(1500)).then(() => page.click('[data-panel-body] [data-act^="photo:"]'))],
       ['กรอบรูป', () => panel('elements').then(() => page.click('[data-panel-body] [data-act^="frame:"]'))],
-      ['กรอบตกแต่ง', () => panel('elements').then(async () => { const b = await page.$('[data-panel-body] [data-act^="deco:"]'); if (!b) throw new Error('ไม่พบปุ่มกรอบตกแต่งในแผงองค์ประกอบ'); await b.scrollIntoViewIfNeeded(); await b.click(); })],
+      ['กรอบตกแต่ง', () => panel('elements').then(async () => { if (!(await page.$('[data-panel-body] [data-act^="deco:"]'))) { await page.click('[data-panel-body] [data-el-view="frames"]'); await wait(500); } const b = await page.$('[data-panel-body] [data-act^="deco:"]'); if (!b) throw new Error('ไม่พบปุ่มกรอบตกแต่งในแผงองค์ประกอบ'); await b.scrollIntoViewIfNeeded(); await b.click(); ; await page.evaluate(() => { __lai._elView = ''; })})],
       ['กราฟิก', () => panel('elements').then(async () => { const b = await page.$('[data-panel-body] [data-act^="gfx:"]'); if (b) await b.click(); })],
       ['สติกเกอร์', () => panel('elements').then(async () => { const b = await page.$('[data-panel-body] [data-act^="sticker:"]'); if (b) await b.click(); })],
       ['ตาราง', () => page.evaluate(() => __lai.addSmart('table'))],

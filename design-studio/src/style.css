@@ -772,3 +772,5 @@ kbd { background: var(--surface-2); border: 1px solid var(--line); border-radius
 .rail.more-r { -webkit-mask-image: linear-gradient(to right, #000 82%, transparent); mask-image: linear-gradient(to right, #000 82%, transparent); }
 .rail.more-l { -webkit-mask-image: linear-gradient(to left, #000 82%, transparent); mask-image: linear-gradient(to left, #000 82%, transparent); }
 .rail.more-l.more-r { -webkit-mask-image: linear-gradient(to right, transparent, #000 14%, #000 86%, transparent); mask-image: linear-gradient(to right, transparent, #000 14%, #000 86%, transparent); }
+/* crop bar on a narrow screen: drop the long how-to text first, so "cancel" / "done" stay visible */
+.ctxbar.compact[data-kind="crop"] .ctx-label { display: none; }

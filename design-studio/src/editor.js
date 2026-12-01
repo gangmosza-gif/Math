@@ -2165,12 +2165,13 @@ export class Editor {
     const over = () => bar.scrollWidth > bar.clientWidth + 1;
     if (!over()) return;
     bar.classList.add('compact');
-    if (!over() || bar.dataset.kind === 'crop') return;
+    if (!over()) return;
     // still too wide (small laptop / tablet / phone): like Canva, the tools at the end go into a "⋯ more" menu
     // instead of being pushed off the edge where nobody can see them
     const more = h(`<button class="tool ctx-more" data-ctx-more title="เครื่องมือเพิ่มเติม" aria-label="เครื่องมือเพิ่มเติม">${icon('more', 18)}</button>`);
     bar.appendChild(more);
-    const movable = [...bar.children].filter((e) => e !== more && !e.classList.contains('grow') && !e.classList.contains('ctx-label') && !e.classList.contains('ctx-hint'));
+    // crop mode: "cancel" and "done" always stay on the bar (the ratio buttons and zoom can go into the menu)
+    const movable = [...bar.children].filter((e) => e !== more && !e.classList.contains('grow') && !e.classList.contains('ctx-label') && !e.classList.contains('ctx-hint') && !e.matches('[data-act="crop-done"], [data-act="crop-cancel"]'));
     // keep the first two controls (e.g. font + size, or the main edit button) always on the bar
     for (let i = movable.length - 1; i >= 2 && over(); i--) movable[i].classList.add('ctx-over');
     if (!bar.querySelector('.ctx-over')) more.remove();
