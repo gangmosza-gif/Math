@@ -7,5 +7,5 @@ samples
 tests/report-docs
 dist-offline
 tests/report-journey
-tests/report-screens
+tests/report-screens*
 tests/report-perf

@@ -191,6 +191,7 @@ export class Editor {
             <footer class="pagebar">
               <div class="pages" data-pages></div>
               <div class="page-actions">
+                <button class="icon-btn page-more" data-act="page-more" title="คำสั่งหน้า (ทำสำเนา ลบ ซ่อน โน้ต ฯลฯ)" hidden>${icon('more', 18)}</button>
                 <button class="icon-btn" data-act="page-left" title="เลื่อนหน้าไปซ้าย">${icon('left', 18)}</button>
                 <button class="icon-btn" data-act="page-right" title="เลื่อนหน้าไปขวา">${icon('right', 18)}</button>
                 <button class="icon-btn" data-act="page-dup" title="ทำสำเนาหน้า">${icon('copy', 18)}</button>
@@ -237,6 +238,9 @@ export class Editor {
     // the toolbar gets narrower when the side panel opens or the window shrinks: re-check that every tool fits
     this._ctxRO = new ResizeObserver(() => this.fitCtx());
     this._ctxRO.observe(this.$('[data-ctx]'));
+    // the page bar too (tablet portrait, phone, side panel open): page commands fold into one "⋯" button
+    this._pbRO = new ResizeObserver(() => this.fitPagebar());
+    this._pbRO.observe(this.$('.pagebar'));
 
     // generate thumbnails of all pages in background
     await this.loadPage(0, { fit: true });
@@ -1424,6 +1428,17 @@ export class Editor {
 
   // ---------------------------------------------------------------- UI binding
   bindUI() {
+    // a side rail that scrolls (phone: bottom bar of 10 panels) fades at the edge that still has more buttons
+    const rail = this.$('.rail');
+    if (rail) {
+      const fade = () => {
+        const sx = rail.scrollWidth > rail.clientWidth + 2;
+        rail.classList.toggle('more-r', sx && rail.scrollLeft + rail.clientWidth < rail.scrollWidth - 2);
+        rail.classList.toggle('more-l', sx && rail.scrollLeft > 2);
+      };
+      rail.addEventListener('scroll', fade, { passive: true });
+      new ResizeObserver(fade).observe(rail);
+    }
     // scroll view: scrolling to another page edits that page; clicking a page picture opens it
     const wsEl = this.$('[data-ws]');
     wsEl.addEventListener('scroll', () => this.onScrollViewScroll(), { passive: true });
@@ -1754,6 +1769,7 @@ export class Editor {
       case 'page-lock': return this.togglePageLock();
       case 'page-grid': return this.openPageGrid();
       case 'view-scroll': return this.toggleScrollView();
+      case 'page-more': { const r = btn.getBoundingClientRect(); return this.showPageMenu(this.cur, r.left, r.top - 4, { more: true }); }
       default:
         if (this.ctxAction(act, btn) !== false) return;
         if (this.panelAction(act, btn) !== false) return;
@@ -2144,7 +2160,52 @@ export class Editor {
     const bar = this.$('[data-ctx]');
     if (!bar) return;
     bar.classList.remove('compact');
-    if (bar.scrollWidth > bar.clientWidth + 1) bar.classList.add('compact');
+    bar.querySelector('.ctx-more')?.remove();
+    bar.querySelectorAll('.ctx-over').forEach((e) => e.classList.remove('ctx-over'));
+    const over = () => bar.scrollWidth > bar.clientWidth + 1;
+    if (!over()) return;
+    bar.classList.add('compact');
+    if (!over() || bar.dataset.kind === 'crop') return;
+    // still too wide (small laptop / tablet / phone): like Canva, the tools at the end go into a "⋯ more" menu
+    // instead of being pushed off the edge where nobody can see them
+    const more = h(`<button class="tool ctx-more" data-ctx-more title="เครื่องมือเพิ่มเติม" aria-label="เครื่องมือเพิ่มเติม">${icon('more', 18)}</button>`);
+    bar.appendChild(more);
+    const movable = [...bar.children].filter((e) => e !== more && !e.classList.contains('grow') && !e.classList.contains('ctx-label') && !e.classList.contains('ctx-hint'));
+    // keep the first two controls (e.g. font + size, or the main edit button) always on the bar
+    for (let i = movable.length - 1; i >= 2 && over(); i--) movable[i].classList.add('ctx-over');
+    if (!bar.querySelector('.ctx-over')) more.remove();
+    more.onclick = () => this.openCtxMore(more);
+  }
+
+  /** The "⋯ more" menu: the toolbar controls that did not fit, working exactly as on the bar. */
+  openCtxMore(btn) {
+    const bar = this.$('[data-ctx]');
+    const hidden = [...bar.querySelectorAll('.ctx-over')];
+    if (!hidden.length) return;
+    // closing the menu rebuilds the bar, so the controls are back in place for next time
+    const el = popover(btn, '<div class="ctx-more-list" data-more-list></div>', { key: 'ctx-more', align: 'right', onClose: () => requestAnimationFrame(() => this.renderCtx()) });
+    const list = el.querySelector('[data-more-list]');
+    for (const node of hidden) {
+      // the real controls move into the menu (their listeners keep working); a name is shown next to icon-only buttons
+      node.classList.remove('ctx-over');
+      const row = h('<div class="ctx-more-row"></div>');
+      row.appendChild(node);
+      const name = node.getAttribute('title');
+      if (name && node.matches('button') && !node.querySelector('span')) row.appendChild(h(`<span class="ctx-more-name">${esc(name)}</span>`));
+      list.appendChild(row);
+    }
+    // the popover measured itself while empty: now that it holds the tools, keep it inside the screen
+    const r = el.getBoundingClientRect();
+    if (r.right > innerWidth - 8) el.style.left = Math.max(8, innerWidth - r.width - 8) + 'px';
+    if (r.bottom > innerHeight - 8) el.style.top = Math.max(8, innerHeight - r.height - 8) + 'px';
+    // the menu lives outside the editor: route its clicks to the same actions, anchored on the "⋯" button
+    list.addEventListener('click', (e) => {
+      const row = e.target.closest('.ctx-more-row');
+      const b = e.target.closest('[data-act]') || row?.querySelector('[data-act]');
+      if (!b) return;
+      e.preventDefault();
+      this.action(b.dataset.act, btn, e);
+    });
   }
 
   renderCtx() {
@@ -2898,9 +2959,9 @@ export class Editor {
   }
 
   /** Page commands for the right-click menus (on the page and on its thumbnail). */
-  pageMenuItems() {
+  pageMenuItems({ more = false } = {}) {
     const n = this.design.pages.length, p = this.design.pages[this.cur];
-    return [['page-dup', 'ทำสำเนาหน้านี้'], ['page-add', 'เพิ่มหน้าใหม่'], ['-'],
+    return [...(more ? [['page-grid', 'ดูทุกหน้าแบบกริด'], ['view-scroll', 'เลื่อนดูทุกหน้าต่อกัน'], ['-']] : []), ['page-dup', 'ทำสำเนาหน้านี้'], ['page-add', 'เพิ่มหน้าใหม่'], ['-'],
       ...(this.cur > 0 ? [['page-left', 'เลื่อนหน้าไปทางซ้าย']] : []), ...(this.cur < n - 1 ? [['page-right', 'เลื่อนหน้าไปทางขวา']] : []),
       ['page-hide', p && p.hidden ? 'แสดงหน้านี้' : 'ซ่อนหน้านี้'], ['page-lock', p && p.locked ? 'ปลดล็อกหน้านี้' : 'ล็อกหน้านี้'], ['page-notes', 'ชื่อหน้าและโน้ต'], ['-'],
       ...(this.W !== this.H ? [['page-orient', this.W > this.H ? 'เปลี่ยนหน้านี้เป็นแนวตั้ง' : 'เปลี่ยนหน้านี้เป็นแนวนอน']] : []), ['page-size', 'ขนาดหน้านี้…'],
@@ -2924,14 +2985,29 @@ export class Editor {
     if (m === 'page-style-paste') return this.pastePageStyle(false);
     if (m === 'page-style-all') return this.pastePageStyle(true);
     if (m === 'page-download') return this.openExport({ pages: 'cur' });
+    return this.action(m); // page-grid, view-scroll: same as their buttons
+  }
+
+  /** Narrow page bar: page buttons → one "⋯"; still narrow → zoom −/+ hide (the % button stays). */
+  fitPagebar() {
+    const bar = this.$('.pagebar');
+    if (!bar) return;
+    const pages = bar.querySelector('.pages'), more = bar.querySelector('.page-more');
+    bar.classList.remove('pb-fold', 'pb-tight');
+    more.hidden = true;
+    if (pages.clientWidth >= 150) return;
+    bar.classList.add('pb-fold');
+    more.hidden = false;
+    if (pages.clientWidth >= 120) return;
+    bar.classList.add('pb-tight');
   }
 
   /** Right-click on a page thumbnail: go to that page and show the page menu there. */
-  async showPageMenu(i, x, y) {
+  async showPageMenu(i, x, y, opts = {}) {
     if (i !== this.cur) await this.gotoPage(i);
     const anchor = h(`<div style="position:fixed;left:${x}px;top:${y}px;width:1px;height:1px;pointer-events:none"></div>`);
     document.body.appendChild(anchor);
-    const items = this.pageMenuItems();
+    const items = this.pageMenuItems(opts);
     const el = popover(anchor, `<div class="menu">${items.map(([k, l]) => (k === '-' ? '<hr>' : `<button data-m="${k}">${l}</button>`)).join('')}</div>`, { key: 'ctx', onClose: () => anchor.remove() });
     el.onclick = (ev) => {
       const m = ev.target.closest('[data-m]')?.dataset.m;

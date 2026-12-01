@@ -12,7 +12,7 @@ const path = require('path');
 const { chromium } = require('playwright');
 
 const URL = process.env.AUDIT_URL || 'http://localhost:5173/';
-const OUT = path.join(__dirname, 'report-screens');
+const OUT = path.join(__dirname, 'report-screens' + (process.env.OUT_SUFFIX || '')); // OUT_SUFFIX: run several screen sizes side by side
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(OUT, { recursive: true });
 
@@ -39,6 +39,10 @@ function auditDOM() {
   document.querySelectorAll('input').forEach((e) => { if (vis(e) && /^(undefined|NaN|null)$/.test(e.value)) out.push('ค่าในช่องผิด: ' + e.value + ' @' + where(e)); });
   document.querySelectorAll('.popover, .modal, .ctxmenu, .ctx-menu, .sheet, .toast').forEach((e) => {
     if (!vis(e)) return;
+    // content inside a scrolling box (e.g. a long sheet in a dialog) is seen through that box: check the box
+    let sc = e.parentElement;
+    while (sc && sc !== document.body && !/auto|scroll/.test(getComputedStyle(sc).overflowY + getComputedStyle(sc).overflowX)) sc = sc.parentElement;
+    if (sc && sc !== document.body && sc.contains(e)) e = sc;
     const r = e.getBoundingClientRect();
     if (r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1) out.push(`ล้นจอ: .${String(e.className).split(' ').join('.')} [${[r.left, r.top, r.right, r.bottom].map(Math.round)}] จอ ${innerWidth}x${innerHeight}`);
   });
@@ -60,6 +64,8 @@ function auditDOM() {
     }
     [...box.querySelectorAll('button, input, select, label')].forEach((c) => {
       if (!vis(c)) return;
+      const inner = c.parentElement.closest('.pages, .hscroll, .ctx-more-list');
+      if (inner && box.contains(inner) && /auto|scroll/.test(getComputedStyle(inner).overflowX + getComputedStyle(inner).overflowY)) return; // inside its own scroller
       const r = c.getBoundingClientRect();
       if (r.right > br.right + 2 || r.left < br.left - 2) out.push(`ปุ่มเกินขอบ .${String(box.className).split(' ')[0]}: "${(c.title || c.textContent).trim().slice(0, 30)}" [${Math.round(r.left)}–${Math.round(r.right)}] กล่อง [${Math.round(br.left)}–${Math.round(br.right)}]`);
     });
@@ -81,6 +87,47 @@ async function snap(label) {
 }
 const esc = async (k = 2) => { for (let i = 0; i < k; i++) { await page.keyboard.press('Escape'); await wait(60); } };
 const closeAll = () => page.evaluate(() => { document.querySelectorAll('.popover').forEach((p) => p.remove()); document.querySelectorAll('.modal-back').forEach((m) => m.querySelector('[data-close], .modal-close')?.click()); });
+
+/** The controls a person needs all the time must be on screen (not hidden, not cut off, not under something). */
+async function essentials(label, mobile) {
+  const need = [['[data-act="home"]', 'ปุ่มหน้าแรก'], ['[data-act="undo"]', 'เลิกทำ'], ['[data-act="redo"]', 'ทำซ้ำ'], ['[data-act="export"]', 'ดาวน์โหลด'],
+    ['.name-input[data-name]', 'ชื่องาน', !mobile], ['[data-act="present"]', 'นำเสนอ', (prof_w) => prof_w >= 1000], ['[data-act="page-add"]', 'เพิ่มหน้า'], ['.page-thumb', 'ภาพย่อหน้า'],
+    ['[data-act="zoom-in"]', 'ซูม', !mobile], ['.canvas-container', 'หน้ากระดาษ']];
+  const rails = await page.$$eval('.rail-btn[data-panel]', (b) => b.map((x) => x.dataset.panel));
+  rails.forEach((r) => need.push([`.rail-btn[data-panel="${r}"]`, 'แผง ' + r]));
+  const w = page.viewportSize().width;
+  need.forEach((x) => { if (typeof x[2] === 'function') x[2] = x[2](w); }); // below 1000 px "present" is in the File menu
+  const bad = await page.evaluate((need) => need.filter(([sel, , must = true]) => must).map(([sel, name]) => {
+    const e = document.querySelector(sel);
+    if (!e) return name + ': ไม่มี';
+    const r = e.getBoundingClientRect();
+    if (!r.width || !r.height || getComputedStyle(e).visibility === 'hidden') return name + ': ซ่อนอยู่';
+    // a scrolling bar may hold it out of view: that is fine if the bar scrolls
+    const sc = e.closest('.hscroll, .rail, nav, .pages, [data-pages]');
+    const inView = r.left >= -1 && r.top >= -1 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1;
+    if (!inView && !(sc && (sc.scrollWidth > sc.clientWidth || sc.scrollHeight > sc.clientHeight))) return `${name}: อยู่นอกจอ [${[r.left, r.top, r.right, r.bottom].map(Math.round)}]`;
+    if (inView) { const t = document.elementFromPoint(Math.min(innerWidth - 1, r.left + r.width / 2), Math.min(innerHeight - 1, r.top + r.height / 2)); if (t && !e.contains(t) && !t.contains(e) && !t.closest('.toast')) return `${name}: ถูกบังโดย <${t.tagName.toLowerCase()} class="${t.className}">`; }
+    return null;
+  }).filter(Boolean), need);
+  if (bad.length) issues.push({ label: label + ' — ปุ่มหลัก', file: '-', list: bad });
+  process.stdout.write(`${bad.length ? '✗' : '✓'} ${label} — ปุ่มหลักเห็นครบ${bad.length ? '\n    ' + bad.join('\n    ') : ''}\n`);
+}
+/** Every button of the object toolbar is reachable: on screen, or the bar scrolls / has a "more" menu. */
+async function toolbarReach(label) {
+  const r = await page.evaluate(() => {
+    const bar = document.querySelector('.ctxbar');
+    if (!bar) return [];
+    const br = bar.getBoundingClientRect();
+    const scrolls = bar.scrollWidth > bar.clientWidth + 2 && /auto|scroll/.test(getComputedStyle(bar).overflowX);
+    const more = bar.querySelector('[data-act="ctx-more"], [data-act="more"], .ctx-more');
+    return [...bar.querySelectorAll('button, input, select')].filter((b) => {
+      const r = b.getBoundingClientRect(); const cs = getComputedStyle(b);
+      if (cs.display === 'none' || b.closest('[hidden]')) return false; // moved to a "more" menu on purpose
+      return (r.right > Math.min(br.right, innerWidth) + 2 || r.left < Math.max(0, br.left) - 2) && !scrolls && !more;
+    }).map((b) => (b.title || b.textContent || b.dataset.act || '').trim().slice(0, 30));
+  });
+  if (r.length) issues.push({ label: label + ' — แถบเครื่องมือ', file: '-', list: r.map((x) => 'ปุ่มหลุดขอบ/เข้าถึงไม่ได้: ' + x) });
+}
 
 async function editorReady() {
   await page.waitForSelector('.canvas-container', { timeout: 30000 });
@@ -116,9 +163,24 @@ async function ctxPops(kind) {
 
 (async () => {
   const browser = await chromium.launch({ channel: process.env.PW_CHANNEL || undefined, args: ['--lang=th-TH'] });
+  // screen sizes people really use (office PCs, laptops with Windows scaling, tablets, phones)
+  const PROFILES = {
+    desktop: { viewport: { width: 1366, height: 768 } },                       // most common office laptop
+    fhd: { viewport: { width: 1920, height: 1080 } },                           // full HD monitor
+    scaled: { viewport: { width: 1536, height: 864 } },                         // 1920×1080 with Windows 125 %
+    hd: { viewport: { width: 1280, height: 720 } },                             // small laptop / projector
+    xga: { viewport: { width: 1024, height: 768 } },                            // old 4:3 screen / projector
+    tablet: { viewport: { width: 1180, height: 820 }, hasTouch: true },         // iPad landscape
+    tabletp: { viewport: { width: 820, height: 1180 }, hasTouch: true, isMobile: true }, // iPad portrait
+    mobile: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }, // iPhone 14
+    android: { viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 }, // common Android
+    se: { viewport: { width: 375, height: 667 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 },    // iPhone SE
+  };
   for (const vp of (process.env.VP || 'desktop,mobile').split(',')) {
-    const mobile = vp === 'mobile';
-    const ctx = await browser.newContext(mobile ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : { viewport: { width: 1366, height: 768 } });
+    const prof = PROFILES[vp];
+    if (!prof) throw new Error('unknown VP ' + vp + ' (' + Object.keys(PROFILES) + ')');
+    const mobile = prof.viewport.width < 760;
+    const ctx = await browser.newContext(prof);
     page = await ctx.newPage();
     page.on('pageerror', (e) => errors.push(`[${vp}] ${e.message}`));
     page.on('console', (m) => { if (m.type() === 'error') errors.push(`[${vp}] console: ${m.text()}`); });
@@ -151,6 +213,7 @@ async function ctxPops(kind) {
     await page.click('.preset[data-preset="5"]', { force: true });
     await editorReady();
     await snap(P('ตัวแก้ไข เปิดครั้งแรก'));
+    await essentials(P('ตัวแก้ไข'), mobile);
     const panels = await page.$$eval('.rail-btn[data-panel]', (b) => b.map((x) => x.dataset.panel));
     for (const p of panels) {
       await panel(p);
@@ -207,6 +270,7 @@ async function ctxPops(kind) {
       await selectLast();
       const kind = await page.$eval('.ctxbar', (b) => b.dataset.kind);
       await snap(P(`วัตถุ ${name} (${kind})`));
+      await toolbarReach(P(`วัตถุ ${name} (${kind})`));
       await ctxPops(P(name));
     }
     // smart editors for every chart type

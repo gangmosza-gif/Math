@@ -446,7 +446,7 @@ kbd { background: var(--surface-2); border: 1px solid var(--line); border-radius
   .ed-body { position: relative; }
   .pagebar { height: 64px; gap: 4px; }
   .page-add { width: 36px; }
-  .page-actions .icon-btn:nth-child(-n + 2) { display: none; }
+  .page-actions [data-act="page-left"], .page-actions [data-act="page-right"] { display: none; }
   .zoom .icon-btn { display: none; }
   .canvas-wrap { padding: 0; }
   .fmt-grid { grid-template-columns: 1fr 1fr; }
@@ -751,3 +751,24 @@ kbd { background: var(--surface-2); border: 1px solid var(--line); border-radius
 
 /* selection box started in the grey area around the page */
 .ws-marquee { position: fixed; z-index: 30; pointer-events: none; border: 1px solid #7c3aed; background: rgba(124, 58, 237, 0.08); border-radius: 2px; }
+
+/* toolbar "⋯ more": tools that do not fit the bar */
+.ctxbar .ctx-over { display: none !important; }
+.ctx-more-list { display: flex; flex-direction: column; gap: 2px; padding: 6px; min-width: 200px; max-height: calc(100vh - 140px); overflow-y: auto; }
+.ctx-more-row { display: flex; align-items: center; gap: 8px; border-radius: 8px; padding: 2px 6px 2px 2px; cursor: pointer; }
+.ctx-more-row:hover { background: var(--hover, rgba(124, 92, 255, 0.08)); }
+.ctx-more-row .tool > span { display: inline; }
+.ctx-more-name { font-size: 13px; color: var(--text); white-space: nowrap; }
+.ctx-more-row label.mini { width: 100%; }
+
+/* narrow page bar (see Editor.fitPagebar) */
+.pagebar.pb-fold .page-actions .icon-btn:not(.page-more) { display: none; }
+.pagebar.pb-fold .page-actions .page-more { display: inline-flex; }
+.pagebar.pb-tight .zoom .icon-btn { display: none; }
+.pagebar.pb-tight { gap: 4px; }
+.ctx-more-list { max-width: min(340px, calc(100vw - 16px)); }
+.ctx-more-name { overflow: hidden; text-overflow: ellipsis; }
+/* phone bottom rail: fade where more panels are hidden (scroll to see them) */
+.rail.more-r { -webkit-mask-image: linear-gradient(to right, #000 82%, transparent); mask-image: linear-gradient(to right, #000 82%, transparent); }
+.rail.more-l { -webkit-mask-image: linear-gradient(to left, #000 82%, transparent); mask-image: linear-gradient(to left, #000 82%, transparent); }
+.rail.more-l.more-r { -webkit-mask-image: linear-gradient(to right, transparent, #000 14%, #000 86%, transparent); mask-image: linear-gradient(to right, transparent, #000 14%, #000 86%, transparent); }
