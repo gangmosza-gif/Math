@@ -339,7 +339,10 @@ async function ctxPops(kind) {
     // presentation
     if (!mobile) {
       await page.evaluate(() => __lai.gotoPage(0)); await wait(500);
-      await page.click('[data-act="present"]'); await wait(1200); await snap(P('โหมดนำเสนอ'));
+      // below 1000 px "present" lives in the File menu (the top bar has no room)
+      if (await page.isVisible('[data-act="present"]')) await page.click('[data-act="present"]');
+      else { await page.click('[data-act="file-menu"]'); await wait(300); await page.click('.popover [data-m="present"]'); }
+      await wait(1200); await snap(P('โหมดนำเสนอ'));
       await page.keyboard.press('ArrowRight'); await wait(500); await snap(P('นำเสนอ หน้าถัดไป'));
       await esc(2); await wait(500);
     }

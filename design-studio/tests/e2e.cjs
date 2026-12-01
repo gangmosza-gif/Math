@@ -3572,7 +3572,10 @@ function meanDiff(a, b) {
       await mp.evaluate(async () => { await __lai.addText('heading'); __lai.openPanel(null); });
       await mp.waitForTimeout(300);
       for (const a of await mp.$$eval('[data-ctx] [data-act^="pop:"], [data-ctx] [data-act^="color:"]', (e) => e.map((x) => x.dataset.act))) {
-        await mp.click(`[data-ctx] [data-act="${a}"]`); await mp.waitForTimeout(150);
+        // tools that do not fit a 320px bar are in its "⋯ more" menu
+        if (await mp.isVisible(`[data-ctx] [data-act="${a}"]`)) await mp.click(`[data-ctx] [data-act="${a}"]`);
+        else { await mp.click('[data-ctx] .ctx-more'); await mp.waitForTimeout(150); assert(await fits(), '"more" menu off screen'); await mp.click(`.ctx-more-list [data-act="${a}"]`); }
+        await mp.waitForTimeout(150);
         assert(await fits(), 'popover off screen: ' + a);
         await mp.keyboard.press('Escape');
         await mp.evaluate(() => { const o = __lai.canvas.getObjects()[0]; __lai.canvas.setActiveObject(o); __lai.renderCtx(); });
